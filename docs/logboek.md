@@ -167,6 +167,13 @@ De todo-app in containers laten draaien, met de database enkel intern bereikbaar
 
 ![docker compose ps](img/compose-ps.png)
 
+container opstarten:
+
+```bash
+$ docker compose up -d
+$ docker compose down
+```
+
 ### Volgende stappen
 
 - VPS en domein kiezen
