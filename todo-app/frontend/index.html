@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Todo App</title>
+  </head>
+  <body>
+    <main class="container">
+      <h1>Mijn Taken</h1>
+
+      <form id="todosform">
+        <input name="title" type="text" placeholder="Nieuwe taak..." required />
+        <button type="submit">Toevoegen</button>
+      </form>
+
+      <table id="todos"></table>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

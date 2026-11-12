@@ -16,3 +16,10 @@ secrets/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Node
+node_modules/
+dist/
+
+# Uitzondering: voorbeeldbestand mag wel in Git
+!.env.example
