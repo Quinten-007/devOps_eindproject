@@ -1,19 +1,17 @@
 import type { Express, Request, Response } from "express";
 import express from "express";
-import cors from "cors";
 import { todoRouter } from "./routes/todos_router.js";
-import type { CorsOptions } from "cors";
 
-const hostname: string = "127.0.0.1";
-const port: number = 3000;
-const options: CorsOptions = {
-  origin: "http://localhost:5173",
-  methods: "GET, PUT, POST, DELETE",
-};
+const hostname: string = process.env.HOST ?? "0.0.0.0";
+const port: number = Number(process.env.PORT ?? 3000);
 
 const app: Express = express();
-app.use(cors(options));
 app.use(express.json());
+
+app.get("/health", (req: Request, res: Response) => {
+  res.status(200).send("ok");
+});
+
 app.use(todoRouter);
 
 app.use((req: Request, res: Response) => {
@@ -23,5 +21,3 @@ app.use((req: Request, res: Response) => {
 app.listen(port, hostname, () => {
   console.log(`server listening on http://${hostname}:${port}`);
 });
-
-/*tsx src/app.ts */
