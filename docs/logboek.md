@@ -20,7 +20,7 @@ voor ik officieel start aan het project al een versiebeheer omgeving klaarzetten
 
 ### Resultaat
 
-Repository is bereikbaar op https://github.com/Quinten-007/devOps\_eindproject en de branch `main` volgt `origin/main`. wanneer ik dus vervolgets werk kan ik telkens mijn werk veilig opslaan.
+Repository is bereikbaar op https://github.com/Quinten-007/devOps_eindproject en de branch `main` volgt `origin/main`. wanneer ik dus vervolgets werk kan ik telkens mijn werk veilig opslaan.
 
 ## 2026-10-29: .gitignore toegevoegd
 
