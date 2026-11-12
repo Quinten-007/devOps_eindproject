@@ -1,7 +1,7 @@
 import "./style.css";
 import type { Todo } from "./types";
 
-const API_URL = "http://localhost:3000/todos";
+const API_URL = "/api/todos";
 
 async function fetchTodos() {
   const res = await fetch(API_URL);
