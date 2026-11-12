@@ -79,4 +79,3 @@ form.onsubmit = async (event) => {
 };
 
 fetchTodos();
-/*npm run dev */
