@@ -3,7 +3,7 @@
 Self-hosted omgeving voor mijn DevOps-eindwerk: meerdere diensten achter een reverse proxy met HTTPS, met aandacht voor beveiliging, back-ups en automatische deployment.
 
 - Voortgang en beslissingen: [docs/logboek.md](docs/logboek.md)
-- todo-app: [todo-app/](todo-app/)
+- todo-app: [apps/todo-app/](apps/todo-app/)
 
 ## Starten
 
