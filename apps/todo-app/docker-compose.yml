@@ -52,12 +52,14 @@ services:
       - backend
     ports:
       - "8080:80"
-    networks: [app]
+    networks: [app, proxy_net]
 
 networks:
   internal:
     internal: true
   app:
+  proxy_net:
+    external: true
 
 volumes:
   db_data:
