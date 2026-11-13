@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Self-Hosted Infrastructuur</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>Self-Hosted Infrastructuur</h1>
+        <p class="subtitle">
+          Documentatie & overzicht van de publieke diensten achter de reverse
+          proxy.
+        </p>
+      </header>
+
+      <h2>Publieke Diensten</h2>
+      <div class="grid">
+        <a href="https://todo.jouwdomein.be" class="card">
+          <h3>1. To-Do Applicatie</h3>
+          <p>Eigen full-stack applicatie met geïsoleerde database.</p>
+        </a>
+        <div class="card">
+          <h3>2. Documentatie (Deze pagina)</h3>
+          <p>Statische toelichting van de architectuur en setup.</p>
+        </div>
+        <div class="card">
+          <h3>3. Dienst 3 (Binnenkort)</h3>
+          <p>Nog te configureren.</p>
+        </div>
+        <div class="card">
+          <h3>4. Dienst 4 (Binnenkort)</h3>
+          <p>Nog te configureren.</p>
+        </div>
+        <div class="card">
+          <h3>5. Dienst 5 (Binnenkort)</h3>
+          <p>Nog te configureren.</p>
+        </div>
+      </div>
+
+      <h2>Architectuur</h2>
+      <pre>
+Internet (HTTPS :443) ──► Reverse Proxy ──► Docker (proxy_net) ──► Containers</pre
+      >
+
+      <h2>Beveiliging & Backups</h2>
+      <ul>
+        <li>
+          <strong>Netwerkisolatie:</strong> Databases draaien uitsluitend op
+          interne Docker-netwerken zonder publieke poorten.
+        </li>
+        <li>
+          <strong>Hygiëne:</strong> Containers draaien waar mogelijk als
+          non-root user met read-only filesystems.
+        </li>
+        <li>
+          <strong>Backups:</strong> Geautomatiseerde database-dumps en
+          volume-backups naar externe opslag.
+        </li>
+      </ul>
+    </div>
+  </body>
+</html>
