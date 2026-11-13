@@ -1,0 +1,20 @@
+services:
+  vaultwarden:
+    image: vaultwarden/server:1.37.5-alpine
+    container_name: vaultwarden
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - vaultwarden_data:/data
+    ports:
+      - "8082:80"
+    networks:
+      - proxy_net
+
+volumes:
+  vaultwarden_data:
+
+networks:
+  proxy_net:
+    external: true
