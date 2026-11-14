@@ -176,6 +176,7 @@ $ docker compose down
 
 ### Volgende stappen
 
+- extra 4 services kiezen
 - VPS en domein kiezen
 - Server beveiligen (SSH-keys, firewall, Fail2ban, automatische updates)
 - Reverse proxy met HTTPS opzetten en de overige diensten toevoegen
