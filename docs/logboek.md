@@ -174,9 +174,111 @@ $ docker compose up -d
 $ docker compose down
 ```
 
-### Volgende stappen
+## 2026-11-14: Extra diensten toegevoegd en projectstructuur aangepast
 
-- extra 4 services kiezen
+### Doel
+
+De overige diensten voorbereiden die ik zelf gebruik en die later achter de reverse proxy komen. Samen met de todo-app zijn dat vier van de vijf verplichte diensten.
+
+### Uitgevoerde stappen
+
+1. Alles verplaatst naar `apps/`, met één map en één compose-bestand per dienst:
+   - `apps/todo-app`
+   - `apps/statische-site`: pagina die mijn setup uitlegt (verplichte dienst)
+   - `apps/vaultwarden`: wachtwoordmanager
+   - `apps/uptime-kuma`: monitoring
+2. Een extern Docker-netwerk `proxy_net` gedefinieerd waar alle diensten aan hangen die later via de reverse proxy bereikbaar zijn. De database van de todo-app hangt er bewust niet aan.
+3. Projectnaam (`name: todo-app`) en vaste containernamen (`todo-db`, `todo-backend`, `todo-frontend`) vastgelegd. De servicenamen (`db`, `backend`, `frontend`) blijven de DNS-namen binnen het netwerk.
+4. Versies van de images vastgezet (geen `latest`), zodat builds reproduceerbaar zijn.
+
+### Keuzes en beveiliging per dienst
+
+- **Statische site:** `read_only: true`, schrijfbare mappen als `tmpfs`, inhoud en configuratie als `:ro` gemount, `server_tokens off` en de headers `X-Frame-Options`, `X-Content-Type-Options` en `Referrer-Policy`.
+- **Vaultwarden:** registratie uitgeschakeld (`SIGNUPS_ALLOWED=false`), `DOMAIN` met `https://` (de web-vault vereist HTTPS) en data in een eigen volume.
+- **Uptime Kuma:** geen toegang tot de Docker-socket, data in een eigen volume.
+- **Todo-app:** database enkel op het interne netwerk, zonder gepubliceerde poort.
+
+### Resultaat
+
+Alle diensten draaien lokaal met een eigen compose-bestand. De reverse proxy, authenticatie en de vijfde dienst volgen nog.
+
+### Bekende openstaande punten
+
+- Alle diensten publiceren nog een poort voor lokaal testen (8080, 8081, 3001 en 8082). Op de server verdwijnen die zodra de reverse proxy draait. Anders omzeilt Docker de firewall.
+- `proxy_net` moet eerst aangemaakt worden (`docker network create proxy_net`). Dat komt in het deploy-script.
+
+---
+
+## 2026-11-14: Incident, secrets in Git en herstel
+
+### Wat er gebeurde
+
+Mijn root-`.gitignore` was verdwenen. Daardoor kwamen bij `git add .` in de repository terecht:
+
+- drie `.env`-bestanden (`apps/todo-app/.env`, `apps/todo-app/backend/.env` en `apps/vaultwarden/.env`)
+- ongeveer 1000 bestanden uit `node_modules`
+- een zip-bestand met mijn projectmappen, inclusief `.env`-bestanden
+
+De repository was op dat moment publiek.
+
+### Hoe ik het ontdekte
+
+Een controle met `git ls-files | grep -E '(^|/)\.env$'` toonde de `.env`-bestanden, en `git status --short` toonde dat Git `node_modules` niet meer negeerde. Een `cat .gitignore` bevestigde dat het bestand niet meer bestond.
+
+### Herstel
+
+1. Repository tijdelijk op private gezet <<controleer of je dit gedaan hebt>>.
+2. `.gitignore` opnieuw aangemaakt (secrets, `node_modules/`, `dist/`, `*.zip` en de uitzondering `!.env.example`).
+3. Gecontroleerd met `git check-ignore -v` dat `.env` en `node_modules` genegeerd worden, en dat `.env.example` dat niet wordt.
+4. Bestanden uit de index gehaald, zonder ze lokaal te verwijderen:
+   ```bash
+   git rm --cached <bestanden>
+   ```
+5. Alle geheimen uit die bestanden als gelekt beschouwd en vervangen (zie hieronder).
+
+### Geheimen vervangen
+
+| Geheim                             | Aanpak                                                                                 |
+| ---------------------------------- | -------------------------------------------------------------------------------------- |
+| MySQL-wachtwoorden van de todo-app | nieuw willekeurig gegenereerd, database opnieuw opgebouwd met `docker compose down -v` |
+| Vaultwarden `ADMIN_TOKEN`          | nieuw wachtwoord, opgeslagen als Argon2-hash in plaats van platte tekst                |
+
+Wachtwoorden genereer ik met `openssl rand -hex 24`. Ik verzin ze niet zelf en bewaar ze in een wachtwoordmanager die niet mijn eigen Vaultwarden is. De waarden staan nergens in dit logboek.
+
+### Problemen onderweg
+
+- **Probleem:** `docker run ... /vaultwarden hash` faalde met `C:/Program Files/Git/vaultwarden: no such file or directory`.
+- **Oorzaak:** Git Bash op Windows zet absolute paden in argumenten automatisch om naar Windows-paden.
+- **Oplossing:** `MSYS_NO_PATHCONV=1` voor het commando, of een dubbele slash.
+- **Les:** een nieuwe `.env` heeft geen effect op een bestaande MySQL-database. MySQL leest de wachtwoorden enkel bij een leeg volume, dus de database moest opnieuw opgebouwd worden.
+
+### Wat ik hiervan leer
+
+- `git status --short` altijd bekijken **vóór** `git add .`. Honderden bestanden of een `.env` betekent stoppen.
+- Na elke wijziging aan `.gitignore` controleren met `git check-ignore -v`.
+- Een secret die in Git is beland, is gelekt. Het verwijderen uit de laatste commit volstaat niet, want de geschiedenis blijft bestaan. Vervangen is de echte oplossing.
+- Meerdere beschermingslagen: een `.gitignore` per dienstmap naast die in de root <<voeg toe als je het gedaan hebt>>, en secret scanning met push protection op GitHub <<aanvinken als je het gedaan hebt>>.
+
+### Beveiligingsmaatregelen
+
+- `.gitignore` hersteld, met `*.zip` erbij
+- geheimen gegenereerd in plaats van zelf verzonnen
+- `ADMIN_TOKEN` als Argon2-hash
+- repository op private <<controleer>>
+
+### Resultaat
+
+Er staan geen geheimen meer in de laatste commit en de oude waarden zijn vervangen. Alle diensten werken nog.
+
+---
+
+## Volgende stappen
+
+- vijfde dienst kiezen (iets dat ik echt gebruik)
+- reverse proxy met HTTPS (Caddy) lokaal opzetten op `proxy_net`
+- authenticatie toevoegen voor de diensten
 - VPS en domein kiezen
-- Server beveiligen (SSH-keys, firewall, Fail2ban, automatische updates)
-- Reverse proxy met HTTPS opzetten en de overige diensten toevoegen
+- server beveiligen (SSH-keys, firewall, Fail2ban, automatische updates)
+- back-upstrategie met een geteste restore
+- automatisering van de deployment (script, Ansible, CI/CD)
+- alle `ports:` verwijderen zodra de proxy draait
