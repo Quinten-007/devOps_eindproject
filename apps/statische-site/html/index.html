@@ -11,55 +11,117 @@
       <header>
         <h1>Self-Hosted Infrastructuur</h1>
         <p class="subtitle">
-          Documentatie & overzicht van de publieke diensten achter de reverse
-          proxy.
+          Documentatie &amp; architectuuroverzicht van mijn zelfgehoste
+          cloudomgeving.
         </p>
       </header>
 
-      <h2>Publieke Diensten</h2>
+      <h2>Publieke Diensten (5/5)</h2>
       <div class="grid">
         <a href="https://todo.jouwdomein.be" class="card">
           <h3>1. To-Do Applicatie</h3>
-          <p>Eigen full-stack applicatie met geïsoleerde database.</p>
+          <p>
+            <strong>Waarom:</strong> Eigen full-stack takenmanager om
+            schoolprojecten en deadlines overzichtelijk bij te houden zonder
+            commerciële apps.
+          </p>
         </a>
-        <div class="card">
+
+        <a href="https://info.jouwdomein.be" class="card">
           <h3>2. Documentatie (Deze pagina)</h3>
-          <p>Statische toelichting van de architectuur en setup.</p>
-        </div>
-        <div class="card">
-          <h3>3. Dienst 3 (Binnenkort)</h3>
-          <p>Nog te configureren.</p>
-        </div>
-        <div class="card">
-          <h3>4. Dienst 4 (Binnenkort)</h3>
-          <p>Nog te configureren.</p>
-        </div>
-        <div class="card">
-          <h3>5. Dienst 5 (Binnenkort)</h3>
-          <p>Nog te configureren.</p>
-        </div>
+          <p>
+            <strong>Waarom:</strong> Centraal naslagwerk van de
+            netwerkarchitectuur, security-keuzes en het doel van elke dienst.
+          </p>
+        </a>
+
+        <a href="https://status.jouwdomein.be" class="card">
+          <h3>3. Uptime Kuma</h3>
+          <p>
+            <strong>Waarom:</strong> 24/7 monitoring van alle subdomeinen en
+            TLS-certificaten om uitval direct te detecteren.
+          </p>
+        </a>
+
+        <a href="https://vault.jouwdomein.be" class="card">
+          <h3>4. Vaultwarden</h3>
+          <p>
+            <strong>Waarom:</strong> Zelfgehoste wachtwoordkluis om alle
+            school-, server- en privé-accounts veilig in eigen beheer te
+            bewaren.
+          </p>
+        </a>
+
+        <a href="https://notes.jouwdomein.be" class="card">
+          <h3>5. Memos</h3>
+          <p>
+            <strong>Waarom:</strong> Lichtgewicht Markdown-notitieomgeving voor
+            snelle lesnotities, commando's en code-snippets.
+          </p>
+        </a>
       </div>
 
-      <h2>Architectuur</h2>
+      <h2>Netwerk- &amp; Containerarchitectuur</h2>
       <pre>
-Internet (HTTPS :443) ──► Reverse Proxy ──► Docker (proxy_net) ──► Containers</pre
+Internet (HTTPS :443)
+       │
+       ▼
+┌─────────────────────┐
+│    Reverse Proxy    │ ◄── Automatische TLS (Let's Encrypt)
+│    + SSO Auth       │     Enkel poort 80 &amp; 443 publiek open
+└──────────┬──────────┘
+           │  (proxy_net)
+           ├──► info   (Nginx statische site)
+           ├──► status (Uptime Kuma)
+           ├──► vault  (Vaultwarden)
+           ├──► notes  (Memos)
+           └──► todo-frontend
+                     │  (app netwerk)
+                     ▼
+                todo-backend
+                     │  (internal: true - geen internettoegang)
+                     ▼
+                  todo-db (MySQL)</pre
       >
 
-      <h2>Beveiliging & Backups</h2>
+      <h2>Beveiliging, Hygiëne &amp; Backups</h2>
       <ul>
         <li>
-          <strong>Netwerkisolatie:</strong> Databases draaien uitsluitend op
-          interne Docker-netwerken zonder publieke poorten.
+          <strong>Netwerkisolatie:</strong> Alleen frontends hangen aan
+          <code>proxy_net</code>. De backend en MySQL-database van de To-Do app
+          zitten op gescheiden interne netwerken (<code>internal: true</code>)
+          zonder publieke poorten.
         </li>
         <li>
-          <strong>Hygiëne:</strong> Containers draaien waar mogelijk als
-          non-root user met read-only filesystems.
+          <strong>Centrale Authenticatie (SSO):</strong> Diensten worden
+          afgeschermd via een identity provider als middleware op de reverse
+          proxy.
         </li>
         <li>
-          <strong>Backups:</strong> Geautomatiseerde database-dumps en
-          volume-backups naar externe opslag.
+          <strong>Container-hygiëne:</strong> Alle Docker-images gebruiken
+          vastgepinde versienummers (geen <code>:latest</code>), gevoelige
+          variabelen staan buiten Git in <code>.env</code>-bestanden en
+          containers draaien met minimale rechten.
+        </li>
+        <li>
+          <strong>Versleutelde Backups:</strong> Nachtelijke geautomatiseerde
+          dumps van databases en Docker volumes naar lokale én externe opslag,
+          inclusief geteste restore-procedure.
+        </li>
+        <li>
+          <strong>CI/CD &amp; Versiebeheer:</strong> Volledige infrastructuur
+          als code in Git met geautomatiseerde deployment bij een push naar
+          <code>main</code>.
         </li>
       </ul>
+
+      <footer>
+        <p>
+          Ontworpen &amp; gebouwd door
+          <strong>Quinten De Smet</strong> (s167406) &bull; DevOps Project
+          2026–2027
+        </p>
+      </footer>
     </div>
   </body>
 </html>
