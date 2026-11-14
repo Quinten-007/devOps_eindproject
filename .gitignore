@@ -1,0 +1,28 @@
+# Secrets
+.env
+.env.*
+*.key
+*.pem
+secrets/
+*.secret
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+
+# Editor/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules/
+dist/
+
+# Uitzondering: voorbeeldbestand mag wel in Git
+!.env.example
+
+# Archieven
+*.zip
