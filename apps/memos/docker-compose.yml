@@ -6,8 +6,6 @@ services:
     restart: unless-stopped
     volumes:
       - memos_data:/var/opt/memos
-    ports:
-      - "5230:5230" # Tijdelijk voor lokale test; weghalen zodra reverse proxy draait
     networks:
       - proxy_net
 

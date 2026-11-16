@@ -50,8 +50,6 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
-    ports:
-      - "8080:80"
     networks: [app, proxy_net]
 
 networks:
