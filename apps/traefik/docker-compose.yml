@@ -10,7 +10,7 @@ services:
       - --global.checknewversion=false
       - --global.sendanonymoususage=false
       - --log.level=INFO
-      - --accesslog=true
+      - --accesslog=true # Enable access logs to stdout
       - --api.dashboard=false
       - --providers.file.directory=/etc/traefik/dynamic
       - --providers.file.watch=true
