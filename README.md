@@ -3,17 +3,18 @@
 Self-hosted omgeving voor mijn DevOps-eindwerk: meerdere diensten achter een reverse proxy met HTTPS, met aandacht voor beveiliging, back-ups en automatische deployment.
 
 - Voortgang en beslissingen: [docs/logboek.md](docs/logboek.md)
-- todo-app: [apps/todo-app/](apps/todo-app/)
+- [statische-site](apps/statische-site/)
+- [todo-app](apps/todo-app/)
+- [memos](apps/memos)
+- [uptime-kuma](apps/uptime-kuma/)
+- [vaultwaren](apps/vaultwarden/)
 
 ## Starten
 
 ```bash
-cd todo-app
-cp .env.example .env     # vul de wachtwoorden in
+cd [folder]
 docker compose up -d --build
 ```
-
-Open daarna http://localhost:8080.
 
 ## Hulpmiddelen
 
