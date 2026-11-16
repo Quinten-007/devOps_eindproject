@@ -1,4 +1,4 @@
-name: password-mannager
+name: vaultwarden
 services:
   vaultwarden:
     image: vaultwarden/server:1.37.5-alpine

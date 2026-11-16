@@ -1,4 +1,4 @@
-name: notetaker-service
+name: memos
 services:
   memos:
     image: neosmemo/memos:26.11.0
