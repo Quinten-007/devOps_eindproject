@@ -29,6 +29,7 @@ services:
     volumes:
       - ./dynamic:/etc/traefik/dynamic:ro
       - traefik_letsencrypt:/letsencrypt
+      - ./auth:/etc/traefik/auth:ro
     networks:
       - proxy_net
 

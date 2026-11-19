@@ -7,12 +7,17 @@ http:
         frameDeny: true
         referrerPolicy: "strict-origin-when-cross-origin"
 
+    auth:
+      basicAuth:
+        usersFile: /etc/traefik/auth/users
+        realm: "Beveiligd"
+
   routers:
     todo:
       rule: 'Host(`todo.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: todo
-      middlewares: [secure-headers]
+      middlewares: [secure-headers, auth]
       tls: {} #certResolver: letsencrypt
     docs:
       rule: 'Host(`docs.{{ env "DOMAIN" }}`)'
@@ -30,13 +35,13 @@ http:
       rule: 'Host(`status.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: status
-      middlewares: [secure-headers]
+      middlewares: [secure-headers, auth]
       tls: {} # certResolver: letsencrypt
     notes:
       rule: 'Host(`notes.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: notes
-      middlewares: [secure-headers]
+      middlewares: [secure-headers, auth]
       tls: {} # certResolver: letsencrypt
 
   services:
