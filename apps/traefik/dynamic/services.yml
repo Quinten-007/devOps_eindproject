@@ -13,6 +13,12 @@ http:
         realm: "Beveiligd"
 
   routers:
+    traefik:
+      rule: 'host(`traefik.{{ env "DOMAIN" }}`)'
+      entryPoints: [websecure]
+      service: api@internal
+      middlewares: [secure-headers, auth]
+      tls: {} # certResolver: letsencrypt
     todo:
       rule: 'Host(`todo.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
