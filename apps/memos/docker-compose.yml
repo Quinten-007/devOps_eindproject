@@ -11,6 +11,7 @@ services:
 
 volumes:
   memos_data:
+    name: memos_data
 
 networks:
   proxy_net:
