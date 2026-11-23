@@ -68,7 +68,7 @@ Internet (HTTPS :443)
        ▼
 ┌─────────────────────┐
 │    Reverse Proxy    │ ◄── Automatische TLS (Let's Encrypt)
-│    + SSO Auth       │     Enkel poort 80 &amp; 443 publiek open
+│    + basic auth     │     Enkel poort 80 &amp; 443 publiek open
 └──────────┬──────────┘
            │  (proxy_net)
            ├──► info   (Nginx statische site)

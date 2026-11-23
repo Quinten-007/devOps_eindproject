@@ -14,7 +14,7 @@ http:
 
   routers:
     traefik:
-      rule: 'host(`traefik.{{ env "DOMAIN" }}`)'
+      rule: 'Host(`traefik.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: api@internal
       middlewares: [secure-headers, auth]
