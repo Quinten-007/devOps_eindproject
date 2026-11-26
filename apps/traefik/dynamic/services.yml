@@ -23,38 +23,44 @@ http:
       rule: 'Host(`traefik.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: api@internal
-      middlewares: [secure-headers, rateLimit, auth]
-      tls: {} # certResolver: letsencrypt
+      middlewares: [secure-headers, rate-limit, auth]
+      tls:
+        certResolver: letsencrypt
     todo:
       rule: 'Host(`todo.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: todo
-      middlewares: [secure-headers, rateLimit, auth]
-      tls: {} #certResolver: letsencrypt
+      middlewares: [secure-headers, rate-limit, auth]
+      tls:
+        certResolver: letsencrypt
     docs:
       rule: 'Host(`docs.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: docs
       middlewares: [secure-headers]
-      tls: {} # certResolver: letsencrypt
+      tls:
+        certResolver: letsencrypt
     vault:
       rule: 'Host(`vault.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: vault
       middlewares: [secure-headers]
-      tls: {} # certResolver: letsencrypt
+      tls:
+        certResolver: letsencrypt
     status:
       rule: 'Host(`status.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: status
       middlewares: [secure-headers]
-      tls: {} # certResolver: letsencrypt
+      tls:
+        certResolver: letsencrypt
     notes:
       rule: 'Host(`notes.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: notes
-      middlewares: [secure-headers, rateLimit, auth]
-      tls: {} # certResolver: letsencrypt
+      middlewares: [secure-headers, rate-limit, auth]
+      tls:
+        certResolver: letsencrypt
 
   services:
     todo:
