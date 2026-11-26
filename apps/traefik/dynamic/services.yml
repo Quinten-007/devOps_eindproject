@@ -7,6 +7,12 @@ http:
         frameDeny: true
         referrerPolicy: "strict-origin-when-cross-origin"
 
+    rate-limit:
+      rateLimit:
+        average: 60
+        period: 1m
+        burst: 30
+
     auth:
       basicAuth:
         usersFile: /etc/traefik/auth/users
@@ -17,13 +23,13 @@ http:
       rule: 'Host(`traefik.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: api@internal
-      middlewares: [secure-headers, auth]
+      middlewares: [secure-headers, rateLimit, auth]
       tls: {} # certResolver: letsencrypt
     todo:
       rule: 'Host(`todo.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: todo
-      middlewares: [secure-headers, auth]
+      middlewares: [secure-headers, rateLimit, auth]
       tls: {} #certResolver: letsencrypt
     docs:
       rule: 'Host(`docs.{{ env "DOMAIN" }}`)'
@@ -47,7 +53,7 @@ http:
       rule: 'Host(`notes.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: notes
-      middlewares: [secure-headers, auth]
+      middlewares: [secure-headers, rateLimit, auth]
       tls: {} # certResolver: letsencrypt
 
   services:

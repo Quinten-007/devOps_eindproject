@@ -50,9 +50,11 @@ ENCRYPTED_PATH="${BACKUP_ROOT}/devops_backup_${TIMESTAMP}.tar.gz.gpg"
 tar -czf - -C "$WORK_DIR" . | gpg --batch --yes --pinentry-mode loopback \
   --passphrase-file "$PASSPHRASE_FILE" --symmetric --cipher-algo AES256 -o "$ENCRYPTED_PATH"
 
-echo "[4/5] Controleren dat de backup te ontsleutelen is..."
-gpg --batch --pinentry-mode loopback --passphrase-file "$PASSPHRASE_FILE" -d "$ENCRYPTED_PATH" \
-  | tar -tz >/dev/null
+echo "[4/5] Controleren dat de backup compleet en te ontsleutelen is..."
+LISTING=$(gpg --batch --pinentry-mode loopback --passphrase-file "$PASSPHRASE_FILE" -d "$ENCRYPTED_PATH" | tar -tz)
+for NEED in todo_db.sql "${VOLUMES[@]/%/.tar.gz}"; do
+  [[ "$LISTING" == *"$NEED"* ]] || { echo "[FOUT] $NEED ontbreekt in de backup"; exit 1; }
+done
 
 echo "[5/5] Backups ouder dan $RETENTION_DAYS dagen verwijderen..."
 find "$BACKUP_ROOT" -name "devops_backup_*.tar.gz.gpg" -type f -mtime +"$RETENTION_DAYS" -delete
