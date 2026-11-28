@@ -58,7 +58,7 @@ http:
       rule: 'Host(`notes.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
       service: notes
-      middlewares: [secure-headers, rate-limit, auth]
+      middlewares: [secure-headers]
       tls:
         certResolver: letsencrypt
 
