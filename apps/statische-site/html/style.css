@@ -1,158 +1,246 @@
 :root {
-  /* Light mode (Apple default) */
+  color-scheme: light dark;
   --bg: #f5f5f7;
   --surface: #ffffff;
-  --surface-hover: #fbfbfd;
-  --border: rgba(0, 0, 0, 0.08);
-  --text-primary: #1d1d1f;
-  --text-secondary: #86868b;
-  --accent: #0071e3;
-  --shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
-  --shadow-hover: 0 10px 30px rgba(0, 0, 0, 0.08);
+  --border: rgba(0, 0, 0, 0.12);
+  --text: #1d1d1f;
+  --text-muted: #5b5b61;
+  --accent: #0060c7;
+  --code-bg: #ececf0;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* Dark mode (iOS/macOS style) */
     --bg: #000000;
     --surface: #1c1c1e;
-    --surface-hover: #2c2c2e;
-    --border: rgba(255, 255, 255, 0.12);
-    --text-primary: #f5f5f7;
-    --text-secondary: #86868b;
-    --accent: #2997ff;
-    --shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-    --shadow-hover: 0 10px 30px rgba(0, 0, 0, 0.5);
+    --border: rgba(255, 255, 255, 0.16);
+    --text: #f5f5f7;
+    --text-muted: #a1a1a6;
+    --accent: #4aa8ff;
+    --code-bg: #2a2a2d;
   }
 }
 
 * {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+}
+
+html {
+  scroll-padding-top: 1.5rem;
 }
 
 body {
+  margin: 0;
+  padding: 3rem 1.25rem 4rem;
+  background: var(--bg);
+  color: var(--text);
   font-family:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto,
     sans-serif;
-  background-color: var(--bg);
-  color: var(--text-primary);
-  line-height: 1.5;
-  padding: 4rem 1.5rem;
+  font-size: 1rem;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 .container {
-  max-width: 760px;
+  max-width: 44rem;
   margin: 0 auto;
 }
 
+a {
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+a:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Kop */
 header {
-  padding-bottom: 2.5rem;
+  padding-bottom: 2rem;
   margin-bottom: 2.5rem;
   border-bottom: 1px solid var(--border);
 }
 
 h1 {
-  font-size: 2.25rem;
+  margin: 0 0 0.6rem;
+  font-size: 2.4rem;
   font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
-  margin-bottom: 0.5rem;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
 }
 
-p.subtitle {
-  font-size: 1.125rem;
-  color: var(--text-secondary);
-  font-weight: 400;
-  letter-spacing: -0.01em;
+.subtitle {
+  margin: 0 0 1.5rem;
+  font-size: 1.1rem;
+  color: var(--text-muted);
 }
 
-h2 {
-  font-size: 1.35rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  margin: 3rem 0 1.25rem;
-  color: var(--text-primary);
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1.25rem;
-}
-
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 1.5rem;
-  text-decoration: none;
-  color: inherit;
-  box-shadow: var(--shadow);
-  transition:
-    transform 0.25s cubic-bezier(0.25, 1, 0.5, 1),
-    box-shadow 0.25s cubic-bezier(0.25, 1, 0.5, 1),
-    background-color 0.2s ease;
-}
-
-a.card:hover {
-  transform: translateY(-3px);
-  background: var(--surface-hover);
-  box-shadow: var(--shadow-hover);
-}
-
-a.card:active {
-  transform: scale(0.99);
-}
-
-.card h3 {
-  font-size: 1.05rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  margin-bottom: 0.4rem;
-  color: var(--text-primary);
-}
-
-.card p {
-  font-size: 0.925rem;
-  color: var(--text-secondary);
-  line-height: 1.45;
-}
-
-pre {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 1.25rem;
-  overflow-x: auto;
-  font-family: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.85rem;
-  line-height: 1.6;
-  color: var(--text-primary);
-}
-
-ul {
-  padding-left: 1.25rem;
-  color: var(--text-secondary);
+nav.toc ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: 0.95rem;
 }
 
+nav.toc li {
+  margin: 0;
+}
+
+/* Kopniveaus: h2 = onderdeel, h3 = dienst of stap, h4 = rubriek */
+h2 {
+  margin: 3.5rem 0 1rem;
+  font-size: 1.7rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+h3 {
+  margin: 2.75rem 0 0.75rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 1.3rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+h2 + h3,
+.intro + h3 {
+  margin-top: 1.5rem;
+}
+
+h4 {
+  margin: 1.5rem 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--text);
+}
+
+p {
+  margin: 0 0 0.9rem;
+}
+
+.intro {
+  color: var(--text-muted);
+}
+
+ul,
+ol {
+  margin: 0 0 1rem;
+  padding-left: 1.3rem;
+}
+
 li {
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.45rem;
 }
 
 li::marker {
+  color: var(--text-muted);
+}
+
+strong {
+  font-weight: 650;
+}
+
+/* Code */
+code {
+  padding: 0.1em 0.35em;
+  background: var(--code-bg);
+  border-radius: 5px;
+  font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  margin: 0.75rem 0 1.25rem;
+  padding: 1rem 1.1rem;
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  overflow-wrap: normal;
+}
+
+pre.diagram {
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+/* Tabellen */
+.table-wrap {
+  margin: 0.75rem 0 1.25rem;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+}
+
+th,
+td {
+  padding: 0.55rem 0.8rem 0.55rem 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  font-weight: 650;
+  border-bottom-color: var(--text-muted);
+}
+
+/* Uitklapbare commando's */
+details {
+  margin: 0.5rem 0 1.25rem;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
   color: var(--accent);
 }
 
+details[open] summary {
+  margin-bottom: 0.25rem;
+}
+
 footer {
-  margin-top: 3rem;
+  margin-top: 4rem;
   padding-top: 1.5rem;
-  border-top: 1px solid #334155;
-  text-align: center;
+  border-top: 1px solid var(--border);
   font-size: 0.9rem;
-  color: #94a3b8;
+  color: var(--text-muted);
+}
+
+@media (max-width: 36rem) {
+  body {
+    padding-top: 2rem;
+  }
+  h1 {
+    font-size: 1.9rem;
+  }
+  h2 {
+    font-size: 1.45rem;
+  }
 }

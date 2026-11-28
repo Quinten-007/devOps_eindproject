@@ -1,125 +1,655 @@
 <!doctype html>
 <html lang="nl">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Self-Hosted Infrastructuur</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Self-hosted infrastructuur - quinten.tech</title>
+    <meta
+      name="description"
+      content="Documentatie van mijn self-hosted stack: diensten, motivatie, configuratie en deployment."
+    />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <div class="container">
       <header>
-        <h1>Self-Hosted Infrastructuur</h1>
+        <h1>Self-hosted infrastructuur</h1>
         <p class="subtitle">
-          Documentatie &amp; architectuuroverzicht van mijn zelfgehoste
-          cloudomgeving.
+          Documentatie van mijn zelfgehoste omgeving: welke diensten er draaien,
+          waarom ik ze koos, hoe ze zijn geconfigureerd en hoe je alles vanuit
+          de broncode zelf opnieuw uitrolt.
         </p>
+        <nav class="toc" aria-label="Inhoud">
+          <ul>
+            <li><a href="#overzicht">Overzicht</a></li>
+            <li><a href="#traefik">Traefik</a></li>
+            <li><a href="#todo">To-do app</a></li>
+            <li><a href="#vaultwarden">Vaultwarden</a></li>
+            <li><a href="#uptime-kuma">Uptime Kuma</a></li>
+            <li><a href="#memos">Memos</a></li>
+            <li><a href="#docs">Deze pagina</a></li>
+            <li><a href="#deployment">Deployment</a></li>
+          </ul>
+        </nav>
       </header>
 
-      <h2>Publieke Diensten (5/5)</h2>
-      <div class="grid">
-        <a href="https://todo.jouwdomein.be" class="card">
-          <h3>1. To-Do Applicatie</h3>
+      <main>
+        <section id="overzicht">
+          <h2>Overzicht</h2>
           <p>
-            <strong>Waarom:</strong> Eigen full-stack takenmanager om
-            schoolprojecten en deadlines overzichtelijk bij te houden zonder
-            commerciële apps.
+            Vijf diensten zijn publiek bereikbaar via HTTPS, achter één reverse
+            proxy. Alleen die proxy heeft open poorten (80 en 443); alle andere
+            containers, ook de database, zijn enkel intern bereikbaar.
           </p>
-        </a>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Dienst</th>
+                  <th scope="col">Adres</th>
+                  <th scope="col">Afscherming</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>To-do app (eigen applicatie)</td>
+                  <td>
+                    <a href="https://todo.quinten.tech">todo.quinten.tech</a>
+                  </td>
+                  <td>Basic auth via Traefik</td>
+                </tr>
+                <tr>
+                  <td>Documentatie (deze pagina)</td>
+                  <td>
+                    <a href="https://docs.quinten.tech">docs.quinten.tech</a>
+                  </td>
+                  <td>Publiek, bewust</td>
+                </tr>
+                <tr>
+                  <td>Uptime Kuma</td>
+                  <td>
+                    <a href="https://status.quinten.tech"
+                      >status.quinten.tech</a
+                    >
+                  </td>
+                  <td>Eigen login</td>
+                </tr>
+                <tr>
+                  <td>Vaultwarden</td>
+                  <td>
+                    <a href="https://vault.quinten.tech">vault.quinten.tech</a>
+                  </td>
+                  <td>Eigen login (hoofdwachtwoord)</td>
+                </tr>
+                <tr>
+                  <td>Memos</td>
+                  <td>
+                    <a href="https://notes.quinten.tech">notes.quinten.tech</a>
+                  </td>
+                  <td>Eigen login</td>
+                </tr>
+                <tr>
+                  <td>Traefik-dashboard</td>
+                  <td>traefik.quinten.tech</td>
+                  <td>Basic auth via Traefik</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-        <a href="https://info.jouwdomein.be" class="card">
-          <h3>2. Documentatie (Deze pagina)</h3>
+        <section id="diensten">
+          <h2>Diensten</h2>
+
+          <section id="traefik">
+            <h3>Traefik (reverse proxy)</h3>
+
+            <h4>Algemeen doel</h4>
+            <p>
+              Traefik is de enige ingang van de omgeving. Het ontvangt al het
+              verkeer op poort 80 en 443, regelt de HTTPS-certificaten en stuurt
+              elk subdomein door naar de juiste container. Ook het afschermen
+              met een login en het toevoegen van beveiligingsheaders gebeurt
+              hier.
+            </p>
+
+            <h4>Motivatie</h4>
+            <p>
+              Ik wilde dat de volledige routing als bestand in Git staat, zodat
+              ze reproduceerbaar is en ik elke wijziging kan terugvinden. Een
+              proxy met een grafische beheerinterface (zoals Nginx Proxy
+              Manager) bewaart zijn configuratie in een eigen database, en dat
+              past daar minder goed bij. Traefik heeft daarnaast middlewares die
+              ik per route kan combineren (headers, rate limiting,
+              authenticatie), en een dashboard waarop ik meteen zie welke
+              routers en services actief zijn, wat bij foutopsporing veel tijd
+              scheelt.
+            </p>
+
+            <h4>Technische opmerkingen</h4>
+            <ul>
+              <li>
+                <strong
+                  >Configuratie via een bestand, niet via Docker-labels.</strong
+                >
+                Traefik leest <code>dynamic/services.yml</code> (file provider).
+                Labels vereisen toegang tot <code>/var/run/docker.sock</code>,
+                en wie die socket kan lezen heeft in de praktijk root op de
+                host. Voor vijf vaste diensten is een bestand veiliger en
+                duidelijker. Geen enkele container heeft toegang tot de
+                Docker-socket.
+              </li>
+              <li>
+                <strong>Domein uit een variabele.</strong> Het bestand gebruikt
+                <code>{{ env "DOMAIN" }}</code>, zodat het domein in een
+                <code>.env</code>-bestand staat en dezelfde configuratie lokaal
+                (<code>localhost</code>) en op de server werkt.
+              </li>
+              <li>
+                <strong>HTTPS.</strong> Poort 80 stuurt alles door naar 443.
+                Certificaten komen van Let’s Encrypt via de HTTP-challenge, per
+                subdomein, en staan in het volume
+                <code>traefik_letsencrypt</code>. Met de variabele
+                <code>ACME_CASERVER</code> test ik eerst tegen het
+                staging-endpoint om de limieten van Let’s Encrypt te sparen.
+              </li>
+              <li>
+                <strong>Middlewares.</strong> <code>secure-headers</code> (HSTS,
+                nosniff, <code>X-Frame-Options</code>, referrer-policy) staat op
+                alle routes; HSTS staat momenteel op 300 seconden en wordt
+                verhoogd zodra alles stabiel is. <code>rate-limit</code>
+                (gemiddeld 60 verzoeken per minuut, piek 30) en
+                <code>auth</code> (basic auth) staan op de todo-route en het
+                dashboard, in die volgorde, zodat ook mislukte pogingen geteld
+                worden. Het wachtwoord staat als bcrypt-hash in
+                <code>auth/users</code>, buiten Git.
+              </li>
+              <li>
+                <strong>Netwerk.</strong> Alle publieke diensten hangen aan het
+                gedeelde netwerk <code>proxy_net</code>. De database van de
+                todo-app hangt daar bewust niet aan.
+              </li>
+              <li>
+                <strong>Logs.</strong> De toegangslog gaat naar stdout. Dockers
+                logrotatie (10 MB, 3 bestanden) voorkomt dat de schijf volloopt.
+              </li>
+            </ul>
+          </section>
+
+          <section id="todo">
+            <h3>To-do app (eigen applicatie met database)</h3>
+
+            <h4>Algemeen doel</h4>
+            <p>
+              Een takenlijst waarin je taken toevoegt, afvinkt, heropent en
+              verwijdert. De app heeft een frontend, een REST-API en een
+              MySQL-database.
+            </p>
+
+            <h4>Motivatie</h4>
+            <p>
+              De opdracht vraagt een zelfgeschreven applicatie met een database.
+              Ik gebruik de app om schooltaken en deadlines bij te houden. Ik
+              koos bewust een kleine app: zo gaat mijn tijd naar hosting,
+              beveiliging en automatisering in plaats van naar functies, en kan
+              ik elke regel uitleggen. Een bestaande takenlijst (bijvoorbeeld
+              Vikunja) zou een gewone dienst zijn en geen eigen applicatie.
+            </p>
+
+            <h4>Technische opmerkingen</h4>
+            <ul>
+              <li>
+                <strong>Drie containers.</strong>
+                <code>todo-frontend</code> (Vite-build, geserveerd door nginx),
+                <code>todo-backend</code> (Node.js 22, Express 5, TypeScript,
+                <code>mysql2</code>) en <code>todo-db</code> (MySQL 8.4).
+              </li>
+              <li>
+                <strong>Relatief API-pad.</strong> De frontend roept
+                <code>/api/todos</code> aan; de nginx in de frontend-container
+                stuurt <code>/api/</code> door naar de backend. Daardoor is er
+                geen CORS en geen vaste URL in de code.
+              </li>
+              <li>
+                <strong>Netwerken.</strong> <code>app</code> verbindt frontend
+                en backend. <code>internal</code> (met
+                <code>internal: true</code>, dus zonder toegang tot buiten)
+                verbindt backend en database. Alleen de frontend hangt aan
+                <code>proxy_net</code>. De database publiceert geen poort; van
+                buitenaf is poort 3306 niet bereikbaar.
+              </li>
+              <li>
+                <strong>Configuratie uit omgevingsvariabelen.</strong> Host,
+                gebruiker, wachtwoord en databasenaam komen uit
+                <code>.env</code>. De backend weigert te starten als een
+                variabele ontbreekt. De app gebruikt een eigen databasegebruiker
+                en niet <code>root</code>.
+              </li>
+              <li>
+                <strong>Schema als code.</strong>
+                <code>db/init.sql</code> wordt door MySQL automatisch uitgevoerd
+                op een lege database.
+              </li>
+              <li>
+                <strong>Gezondheid.</strong> De backend heeft een
+                <code>/health</code>-endpoint. Database en backend hebben een
+                healthcheck, en de backend start pas als de database
+                <code>healthy</code> is. De backend draait als gebruiker
+                <code>node</code>, niet als root.
+              </li>
+            </ul>
+          </section>
+
+          <section id="vaultwarden">
+            <h3>Vaultwarden (wachtwoordmanager)</h3>
+
+            <h4>Algemeen doel</h4>
+            <p>
+              Vaultwarden is een lichte, onofficiële implementatie van de
+              Bitwarden-server. Je gebruikt de gewone Bitwarden-apps en
+              browserextensies, maar de gegevens staan op je eigen server.
+            </p>
+
+            <h4>Motivatie</h4>
+            <p>
+              Ik wil mijn school-, server- en privéaccounts zelf beheren in
+              plaats van bij een commerciële dienst. Ik koos Vaultwarden omdat
+              de officiële Bitwarden-server veel zwaarder is om te draaien dan
+              wat op een kleine VM met 4 GiB RAM redelijk is. Vaultwarden is één
+              container die ongeveer tientallen megabytes gebruikt.
+            </p>
+
+            <h4>Technische opmerkingen</h4>
+            <ul>
+              <li>
+                <strong>Domein met HTTPS.</strong>
+                <code>DOMAIN=https://vault.quinten.tech</code> is nodig: de
+                webkluis gebruikt versleuteling in de browser, en dat werkt
+                alleen op een beveiligde verbinding.
+              </li>
+              <li>
+                <strong>Registratie uit.</strong>
+                <code>SIGNUPS_ALLOWED=false</code>. Mijn account maakte ik door
+                de optie één keer kort aan te zetten en daarna weer uit.
+              </li>
+              <li>
+                <strong>Geen beheerpaneel.</strong> Er staat geen
+                <code>ADMIN_TOKEN</code> in de configuratie, waardoor
+                <code>/admin</code> is uitgeschakeld. Een paneel dat ik niet
+                gebruik, hoeft niet bereikbaar te zijn.
+              </li>
+              <li>
+                <strong>Bewust niet achter basic auth.</strong> De
+                browserextensie en de mobiele app praten rechtstreeks met de API
+                en zouden breken. De bescherming is het hoofdwachtwoord, de
+                versleuteling aan clientzijde en de ingebouwde limiet op
+                inlogpogingen.
+              </li>
+              <li>
+                <strong>Data.</strong> Het volume <code>vaultwarden_data</code>
+                (SQLite) staat in de back-up.
+              </li>
+            </ul>
+          </section>
+
+          <section id="uptime-kuma">
+            <h3>Uptime Kuma (monitoring)</h3>
+
+            <h4>Algemeen doel</h4>
+            <p>
+              Uptime Kuma controleert op vaste tijden of diensten antwoorden,
+              waarschuwt bij uitval en bewaakt de vervaldatum van
+              TLS-certificaten.
+            </p>
+
+            <h4>Motivatie</h4>
+            <p>
+              Ik wil zelf merken dat een dienst of een certificaat niet meer
+              werkt, en niet pas wanneer ik het toevallig nodig heb. Een stack
+              met Prometheus en Grafana is krachtiger, maar vraagt veel meer
+              geheugen en onderhoud dan nuttig is voor een handvol diensten op
+              één VM.
+            </p>
+
+            <h4>Technische opmerkingen</h4>
+            <ul>
+              <li>
+                <strong>SQLite als database.</strong> De installatie biedt keuze
+                tussen SQLite en MariaDB. Ik koos SQLite: geen extra
+                databaseserver, minder geheugen en een eenvoudige back-up, want
+                het volume <code>uptime_kuma_data</code> bevat alles.
+              </li>
+              <li>
+                <strong>Geen Docker-socket.</strong> Kuma kent geen containers,
+                enkel adressen.
+              </li>
+              <li>
+                <strong>Twee soorten monitors.</strong> Een interne monitor
+                (bijvoorbeeld <code>http://statische-site:80</code> via
+                <code>proxy_net</code>) controleert de dienst zelf. Een externe
+                monitor op <code>https://…quinten.tech</code> controleert ook
+                DNS, Traefik en het certificaat, met melding bij naderende
+                vervaldatum. Voor routes achter basic auth accepteer ik de
+                statuscode 401: zo weet ik dat Traefik en de login antwoorden,
+                zonder het wachtwoord in Kuma te bewaren.
+              </li>
+              <li>
+                <strong>Eerste account.</strong> Een verse installatie maakt de
+                eerste bezoeker beheerder. Daarom maak ik het account meteen aan
+                na het opstarten.
+              </li>
+            </ul>
+          </section>
+
+          <section id="memos">
+            <h3>Memos (notities)</h3>
+
+            <h4>Algemeen doel</h4>
+            <p>
+              Memos is een lichte notitie-app waarin je snel korte teksten in
+              Markdown bewaart, zoals lesnotities, commando’s en codefragmenten.
+            </p>
+
+            <h4>Motivatie</h4>
+            <p>
+              Ik schrijf voortdurend kleine dingen op die ik snel moet kunnen
+              terugvinden. Memos is één container zonder extra afhankelijkheden
+              en houdt mijn notities op mijn eigen server. Grotere alternatieven
+              (zoals Nextcloud of Outline) kunnen veel meer, maar vragen ook
+              meer geheugen en onderhoud dan ik voor losse notities nodig heb.
+            </p>
+
+            <h4>Technische opmerkingen</h4>
+            <ul>
+              <li>
+                <strong>Eén container.</strong> Image
+                <code>neosmemo/memos</code> met vastgepinde versie en de data in
+                het volume <code>memos_data</code> (SQLite), dat in de back-up
+                staat.
+              </li>
+              <li>
+                <strong>Eigen login, geen basic auth.</strong> Met basic auth en
+                rate limiting voor de dienst bleef de pagina leeg; zonder die
+                twee middlewares werkt de app volledig. Omdat Memos een eigen
+                login heeft, verlies ik daar geen bescherming mee.
+              </li>
+              <li>
+                <strong>Registratie uit.</strong> Het eerste account werd meteen
+                na de installatie aangemaakt, en daarna zette ik de registratie
+                van nieuwe gebruikers uit.
+              </li>
+            </ul>
+          </section>
+
+          <section id="docs">
+            <h3>Documentatiepagina (deze pagina)</h3>
+
+            <h4>Algemeen doel</h4>
+            <p>
+              Een statische pagina die de setup uitlegt. Ze is publiek, zoals de
+              opdracht vraagt.
+            </p>
+
+            <h4>Motivatie</h4>
+            <p>
+              Een centrale plek waar ik mijn keuzes beschrijf, zodat ik ze
+              achteraf kan uitleggen en verdedigen. Omdat het gewone HTML en CSS
+              is, heeft ze geen database en geen code die kan falen.
+            </p>
+
+            <h4>Technische opmerkingen</h4>
+            <ul>
+              <li>
+                nginx (<code>stable-alpine</code>) serveert de map
+                <code>html/</code>. Het bestandssysteem van de container is
+                <code>read_only</code>; enkel cache, pid en logs staan op
+                <code>tmpfs</code>. De HTML en de nginx-configuratie zijn
+                <code>:ro</code> gemount.
+              </li>
+              <li>
+                <code>server_tokens off</code> verbergt de nginx-versie. De
+                beveiligingsheaders komen van Traefik, zodat ze op één plek
+                beheerd worden.
+              </li>
+              <li>
+                De pagina laadt geen scripts, lettertypes of afbeeldingen van
+                andere sites.
+              </li>
+            </ul>
+          </section>
+        </section>
+
+        <section id="deployment">
+          <h2>Deployment</h2>
+
+          <p class="intro">
+            Alles draait op één virtuele machine. Deze beschrijving volstaat om
+            met de broncode uit
+            <a href="https://github.com/Quinten-007/devOps_eindproject"
+              >de Git-repository</a
+            >
+            dezelfde omgeving opnieuw op te zetten.
+          </p>
+
+          <h3>Hosting en bereikbaarheid</h3>
           <p>
-            <strong>Waarom:</strong> Centraal naslagwerk van de
-            netwerkarchitectuur, security-keuzes en het doel van elke dienst.
+            De server is een Azure-VM (Azure for Students, regio Belgium
+            Central, Standard_B2als_v2 met 2 vCPU en 4 GiB RAM, Ubuntu Server
+            24.04 LTS, 64 GiB Standard SSD) met één publiek IPv4-adres. Het
+            domein <code>quinten.tech</code> komt uit het GitHub Student
+            Developer Pack. Bij de registrar staat één wildcard-A-record
+            (<code>*</code>) naar dat IP, zodat elk subdomein bij Traefik
+            uitkomt. Zowel de netwerkbeveiligingsgroep van Azure als UFW op de
+            server laten alleen TCP 22, 80 en 443 binnen. Ik koos een VPS omdat
+            de diensten dan echt publiek bereikbaar zijn via HTTPS en ik zelf de
+            firewall en de updates beheer.
           </p>
-        </a>
 
-        <a href="https://status.jouwdomein.be" class="card">
-          <h3>3. Uptime Kuma</h3>
+          <pre
+            class="diagram"
+            aria-label="Diagram van de netwerkarchitectuur"
+          ><code>Internet
+   │  *.quinten.tech  →  publiek IP van de VM
+   ▼
+Azure-firewall (22, 80, 443)  →  UFW op de server (22, 80, 443)
+   │
+   ▼
+┌──────────────────────────────────┐
+│ Traefik                          │   Let’s Encrypt (HTTP-challenge)
+│ redirect naar HTTPS, headers,    │
+│ rate limit en basic auth         │
+└────────────────┬─────────────────┘
+                 │  netwerk proxy_net
+   ┌──────────┬──┴───────┬────────────┬────────────────┐
+   ▼          ▼          ▼            ▼                ▼
+ docs       vault      status       notes        todo-frontend
+(nginx)  (Vaultwarden) (Uptime Kuma) (Memos)           │  netwerk app
+                                                       ▼
+                                                 todo-backend
+                                                       │  netwerk internal
+                                                       ▼
+                                                  todo-db (MySQL)</code></pre>
+
+          <h3>Opbouw van de repository</h3>
           <p>
-            <strong>Waarom:</strong> 24/7 monitoring van alle subdomeinen en
-            TLS-certificaten om uitval direct te detecteren.
+            Elke dienst heeft een eigen map met een eigen
+            <code>docker-compose.yml</code>. Ze delen één extern netwerk,
+            <code>proxy_net</code>. Alle images hebben een vaste versie en de
+            volumes hebben een vaste naam, zodat een hernoemd project geen
+            stille, lege volumes aanmaakt.
           </p>
-        </a>
+          <pre><code>apps/
+  traefik/          compose, dynamic/services.yml (auth/ staat buiten Git)
+  todo-app/         compose, backend/, frontend/, db/init.sql
+  statische-site/   compose, nginx.conf, html/
+  vaultwarden/  uptime-kuma/  memos/
+scripts/            up.sh, down.sh, backup.sh, restore.sh
+docs/               logboek</code></pre>
 
-        <a href="https://vault.jouwdomein.be" class="card">
-          <h3>4. Vaultwarden</h3>
+          <h3>De server voorbereiden</h3>
           <p>
-            <strong>Waarom:</strong> Zelfgehoste wachtwoordkluis om alle
-            school-, server- en privé-accounts veilig in eigen beheer te
-            bewaren.
+            Inloggen kan alleen met een SSH-sleutel. Root-login en
+            wachtwoordlogin staan uit. UFW laat alleen 22, 80 en 443 toe,
+            Fail2ban bewaakt SSH en
+            <code>unattended-upgrades</code> installeert beveiligingsupdates. Op
+            Ubuntu 24.04 heet de service <code>ssh.service</code>; de
+            standaardfilter van Fail2ban verwijst naar een andere naam en ziet
+            dan geen mislukte pogingen, dus die heb ik aangepast. Docker komt
+            uit de officiële repository, met logrotatie. De repository haalt de
+            server binnen met een <em>deploy key</em> die enkel leesrechten
+            heeft op deze ene repo.
           </p>
-        </a>
+          <details>
+            <summary>Commando’s voor de serveropzet</summary>
+            <pre><code># SSH, firewall, bescherming
+sudo apt update &amp;&amp; sudo apt -y full-upgrade
+sudo tee /etc/ssh/sshd_config.d/00-hardening.conf &gt;/dev/null &lt;&lt;'EOF'
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+MaxAuthTries 3
+X11Forwarding no
+EOF
+sudo sshd -t &amp;&amp; sudo systemctl reload ssh
+sudo ufw default deny incoming
+sudo ufw allow 22/tcp &amp;&amp; sudo ufw allow 80/tcp &amp;&amp; sudo ufw allow 443/tcp
+sudo ufw enable
+sudo apt install -y fail2ban unattended-upgrades
+sudo tee /etc/fail2ban/filter.d/sshd.local &gt;/dev/null &lt;&lt;'EOF'
+[Definition]
+journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd
+EOF
+sudo systemctl restart fail2ban
 
-        <a href="https://notes.jouwdomein.be" class="card">
-          <h3>5. Memos</h3>
+# swap en tijdzone
+sudo fallocate -l 2G /swapfile &amp;&amp; sudo chmod 600 /swapfile
+sudo mkswap /swapfile &amp;&amp; sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+sudo timedatectl set-timezone Europe/Brussels
+
+# Docker (officiële repository) met logrotatie
+sudo apt-get install -y ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo tee /etc/apt/sources.list.d/docker.sources &gt;/dev/null &lt;&lt;EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release &amp;&amp; echo "$VERSION_CODENAME")
+Components: stable
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+echo '{"log-driver":"json-file","log-opts":{"max-size":"10m","max-file":"3"}}' | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker &amp;&amp; sudo usermod -aG docker $USER
+
+# repository ophalen met een deploy key (publieke sleutel toevoegen bij GitHub, zonder schrijfrechten)
+ssh-keygen -t ed25519 -f ~/.ssh/github_deploy -C "vps-deploy" -N ""
+printf "Host github.com\n  IdentityFile ~/.ssh/github_deploy\n  IdentitiesOnly yes\n" &gt;&gt; ~/.ssh/config
+git clone git@github.com:Quinten-007/devOps_eindproject.git ~/devOps_eindproject</code></pre>
+          </details>
+
+          <h3>Geheimen aanmaken</h3>
           <p>
-            <strong>Waarom:</strong> Lichtgewicht Markdown-notitieomgeving voor
-            snelle lesnotities, commando's en code-snippets.
+            Wachtwoorden en andere geheimen staan nooit in Git. Elke map met een
+            <code>.env.example</code> toont welke variabelen nodig zijn; de
+            echte <code>.env</code> maak ik op de server met willekeurige
+            waarden (<code>openssl rand -hex 24</code>), niet dezelfde als
+            lokaal. Het wachtwoord voor basic auth wordt als bcrypt-hash
+            gegenereerd.
           </p>
-        </a>
-      </div>
+          <details>
+            <summary>Commando’s voor de geheimen</summary>
+            <pre><code>cd ~/devOps_eindproject &amp;&amp; umask 077
 
-      <h2>Netwerk- &amp; Containerarchitectuur</h2>
-      <pre>
-Internet (HTTPS :443)
-       │
-       ▼
-┌─────────────────────┐
-│    Reverse Proxy    │ ◄── Automatische TLS (Let's Encrypt)
-│    + basic auth     │     Enkel poort 80 &amp; 443 publiek open
-└──────────┬──────────┘
-           │  (proxy_net)
-           ├──► info   (Nginx statische site)
-           ├──► status (Uptime Kuma)
-           ├──► vault  (Vaultwarden)
-           ├──► notes  (Memos)
-           └──► todo-frontend
-                     │  (app netwerk)
-                     ▼
-                todo-backend
-                     │  (internal: true - geen internettoegang)
-                     ▼
-                  todo-db (MySQL)</pre
-      >
+cat &gt; apps/todo-app/.env &lt;&lt;EOF
+MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
+DB_NAME=todo_db
+DB_USER=todo_user
+DB_PASSWORD=$(openssl rand -hex 24)
+EOF
 
-      <h2>Beveiliging, Hygiëne &amp; Backups</h2>
-      <ul>
-        <li>
-          <strong>Netwerkisolatie:</strong> Alleen frontends hangen aan
-          <code>proxy_net</code>. De backend en MySQL-database van de To-Do app
-          zitten op gescheiden interne netwerken (<code>internal: true</code>)
-          zonder publieke poorten.
-        </li>
-        <li>
-          <strong>Centrale Authenticatie (SSO):</strong> Diensten worden
-          afgeschermd via een identity provider als middleware op de reverse
-          proxy.
-        </li>
-        <li>
-          <strong>Container-hygiëne:</strong> Alle Docker-images gebruiken
-          vastgepinde versienummers (geen <code>:latest</code>), gevoelige
-          variabelen staan buiten Git in <code>.env</code>-bestanden en
-          containers draaien met minimale rechten.
-        </li>
-        <li>
-          <strong>Versleutelde Backups:</strong> Nachtelijke geautomatiseerde
-          dumps van databases en Docker volumes naar lokale én externe opslag,
-          inclusief geteste restore-procedure.
-        </li>
-        <li>
-          <strong>CI/CD &amp; Versiebeheer:</strong> Volledige infrastructuur
-          als code in Git met geautomatiseerde deployment bij een push naar
-          <code>main</code>.
-        </li>
-      </ul>
+cat &gt; apps/vaultwarden/.env &lt;&lt;EOF
+DOMAIN=https://vault.quinten.tech
+SIGNUPS_ALLOWED=false
+EOF
+
+cat &gt; apps/traefik/.env &lt;&lt;EOF
+DOMAIN=quinten.tech
+ACME_EMAIL=jouw-adres@example.com
+ACME_CASERVER=https://acme-staging-v02.api.letsencrypt.org/directory
+EOF
+
+mkdir -p apps/traefik/auth
+read -s -p "Wachtwoord voor basic auth: " PW; echo
+docker run --rm httpd:2.4-alpine htpasswd -nbB -C 10 quinten "$PW" &gt; apps/traefik/auth/users
+unset PW</code></pre>
+          </details>
+
+          <h3>Starten en certificaten</h3>
+          <p>
+            <code>scripts/up.sh</code> controleert of de geheimen bestaan, maakt
+            het netwerk <code>proxy_net</code> aan als dat nog niet bestaat en
+            start elke dienst met <code>docker compose up -d --build</code>, met
+            Traefik als laatste. De eerste keer staat
+            <code>ACME_CASERVER</code> op het staging-endpoint van Let’s
+            Encrypt, zodat een fout in DNS of firewall geen limieten verbruikt.
+            Als de certificaten van staging verschijnen, haal ik die regel uit
+            <code>.env</code>, wis ik het certificaatvolume en start ik Traefik
+            opnieuw voor echte certificaten.
+          </p>
+          <details>
+            <summary>Commando’s voor starten en overschakelen</summary>
+            <pre><code>bash scripts/up.sh
+
+# na een geslaagde test met staging-certificaten:
+cd apps/traefik
+docker compose down
+docker volume rm traefik_traefik_letsencrypt
+sed -i '/^ACME_CASERVER=/d' .env
+docker compose up -d</code></pre>
+          </details>
+          <p>
+            Daarna maak ik meteen de eerste accounts aan, voordat iemand anders
+            dat kan: Uptime Kuma en Memos maken de eerste bezoeker beheerder, en
+            bij Vaultwarden zet ik registratie één keer kort aan om mijn account
+            te maken.
+          </p>
+
+          <h3>Back-ups</h3>
+          <p>
+            <code>scripts/backup.sh</code> maakt één versleutelde back-up (GPG,
+            AES-256) met een dump van de todo-database en een archief van de
+            drie volumes van Vaultwarden, Uptime Kuma en Memos. De
+            SQLite-diensten worden daarvoor kort gestopt, zodat de bestanden
+            consistent zijn, en het script controleert of de back-up volledig en
+            te ontsleutelen is. <code>scripts/restore.sh</code> zet alles terug,
+            controleert eerst of de back-up compleet is en vraagt bevestiging
+            voor er iets wordt overschreven. De passphrase staat niet in Git.
+            <!-- AANVULLEN NA TEST: wanneer de back-up automatisch draait
+                 (cron), waar de offsite kopie staat en dat de restore getest
+                 is, met de datum. -->
+          </p>
+
+          <h3>Updates uitrollen</h3>
+          <p>
+            Wijzigingen gaan eerst naar Git. Op de server haal ik ze op met
+            <code>git pull</code> en pas ik ze toe met
+            <code>bash scripts/up.sh</code>. Daarna controleer ik met
+            <code>docker ps</code> dat alleen Traefik poorten publiceert (80 en
+            443) en dat de database en de backend <code>healthy</code> zijn.
+            <!-- AANVULLEN NA CI/CD: hoe een push naar main automatisch uitrolt
+                 (GitHub Actions), welke secrets daarvoor nodig zijn en hoe dat
+                 samenhangt met de uiteindelijke deployment. -->
+          </p>
+        </section>
+      </main>
 
       <footer>
         <p>
-          Ontworpen &amp; gebouwd door
-          <strong>Quinten De Smet</strong> (s167406) &bull; DevOps Project
-          2026–2027
+          Gebouwd door <strong>Quinten De Smet</strong> (s167406) voor het vak
+          DevOps, 2026-2027.
         </p>
       </footer>
     </div>
