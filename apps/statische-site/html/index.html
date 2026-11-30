@@ -478,7 +478,8 @@ Azure-firewall (22, 80, 443)  →  UFW op de server (22, 80, 443)
             volumes hebben een vaste naam, zodat een hernoemd project geen
             stille, lege volumes aanmaakt.
           </p>
-          <pre><code>apps/
+          <pre><code>.github/workflows/  deploy.yml (CI/CD pipeline)
+apps/
   traefik/          compose, dynamic/services.yml (auth/ staat buiten Git)
   todo-app/         compose, backend/, frontend/, db/init.sql
   statische-site/   compose, nginx.conf, html/
@@ -626,22 +627,58 @@ docker compose up -d</code></pre>
             consistent zijn, en het script controleert of de back-up volledig en
             te ontsleutelen is. <code>scripts/restore.sh</code> zet alles terug,
             controleert eerst of de back-up compleet is en vraagt bevestiging
-            voor er iets wordt overschreven. De passphrase staat niet in Git.
-            <!-- AANVULLEN NA TEST: wanneer de back-up automatisch draait
-                 (cron), waar de offsite kopie staat en dat de restore getest
-                 is, met de datum. -->
+            voor er iets wordt overschreven. De passphrase staat in
+            <code>/root/.backup_passphrase</code> (buiten Git).
+          </p>
+          <p>
+            Via een cronjob van <code>root</code> draait het back-upscript elke
+            nacht automatisch om <strong>03:30</strong> (bewust buiten het
+            omschakelvenster van zomer- en winteruur), met logging naar
+            <code>/var/log/devops-backup.log</code>. De versleutelde archieven
+            worden opgeslagen in <code>/opt/backups</code> (rechten
+            <code>600</code> voor <code>root</code>) en kopieën ouder dan zeven
+            dagen worden automatisch opgeruimd. Op
+            <strong>30 november 2026</strong> is het herstelproces volledig
+            getest door een nieuwe testnotitie in Memos aan te maken en een
+            oudere back-up terug te zetten met <code>restore.sh</code>, waarbij
+            de eerdere staat van alle volumes en de database foutloos werd
+            hersteld.
           </p>
 
-          <h3>Updates uitrollen</h3>
+          <h3>Updates uitrollen (CI/CD)</h3>
           <p>
-            Wijzigingen gaan eerst naar Git. Op de server haal ik ze op met
-            <code>git pull</code> en pas ik ze toe met
-            <code>bash scripts/up.sh</code>. Daarna controleer ik met
-            <code>docker ps</code> dat alleen Traefik poorten publiceert (80 en
-            443) en dat de database en de backend <code>healthy</code> zijn.
-            <!-- AANVULLEN NA CI/CD: hoe een push naar main automatisch uitrolt
-                 (GitHub Actions), welke secrets daarvoor nodig zijn en hoe dat
-                 samenhangt met de uiteindelijke deployment. -->
+            Elke push naar <code>main</code> activeert automatisch de GitHub
+            Actions-pipeline (<code>.github/workflows/deploy.yml</code>), die
+            uit twee opeenvolgende jobs bestaat:
+          </p>
+          <ul>
+            <li>
+              <strong>Validate &amp; Build (CI):</strong> Controleert de
+              bash-syntax van de beheerscripts (<code>bash -n</code>), valideert
+              alle <code>docker-compose.yml</code>-bestanden met tijdelijke
+              dummy-<code>.env</code>-bestanden en test of de custom
+              Docker-images van <code>statische-site</code> en
+              <code>todo-app</code> foutloos bouwen.
+            </li>
+            <li>
+              <strong>Deploy to Azure VM (CD):</strong> Pas nadat alle
+              validaties slagen, maakt de runner via SSH verbinding met de VM
+              met behulp van de repository secrets <code>VPS_HOST</code>,
+              <code>VPS_USER</code> en een aparte passphrase-vrije deploy-key
+              (<code>VPS_SSH_KEY</code>). Op de server wordt de exacte commit
+              opgehaald, worden alle stacks bijgewerkt met
+              <code>docker compose up -d --build --remove-orphans</code> en
+              draait een automatische rooktest die controleert of
+              <code>https://docs.quinten.tech</code> effectief HTTP
+              <code>200</code> teruggeeft voordat oude images worden opgeruimd.
+            </li>
+          </ul>
+          <p>
+            Lokaal en op de server kan dezelfde uitrol ook handmatig gebeuren
+            via <code>git pull</code> en <code>bash scripts/up.sh</code>,
+            gevolgd door een controle met <code>docker ps</code> dat alleen
+            Traefik poorten publiceert (80 en 443) en dat de database en de
+            backend <code>healthy</code> zijn.
           </p>
         </section>
       </main>
