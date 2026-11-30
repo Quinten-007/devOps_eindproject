@@ -2,7 +2,7 @@ http:
   middlewares:
     secure-headers:
       headers:
-        stsSeconds: 300 # verhoog naar 31536000 zodra alles stabiel werkt
+        stsSeconds: 31536000
         contentTypeNosniff: true
         frameDeny: true
         referrerPolicy: "strict-origin-when-cross-origin"

@@ -156,8 +156,8 @@
               <li>
                 <strong>Middlewares.</strong> <code>secure-headers</code> (HSTS,
                 nosniff, <code>X-Frame-Options</code>, referrer-policy) staat op
-                alle routes; HSTS staat momenteel op 300 seconden en wordt
-                verhoogd zodra alles stabiel is. <code>rate-limit</code>
+                alle routes; HSTS staat op 1 jaar (31536000 seconden)
+                <code>rate-limit</code>
                 (gemiddeld 60 verzoeken per minuut, piek 30) en
                 <code>auth</code> (basic auth) staan op de todo-route en het
                 dashboard, in die volgorde, zodat ook mislukte pogingen geteld
