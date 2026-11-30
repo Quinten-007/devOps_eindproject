@@ -282,3 +282,135 @@ Er staan geen geheimen meer in de laatste commit en de oude waarden zijn vervang
 - back-upstrategie met een geteste restore
 - automatisering van de deployment (script, Ansible, CI/CD)
 - alle `ports:` verwijderen zodra de proxy draait
+
+---
+
+## 2026-11-20: Vijfde dienst (Memos) en reverse proxy (Traefik) met authenticatie opgezet
+
+### Doel
+
+De vijfde dienst (Memos voor snelle Markdown-notities) toevoegen, Traefik als centrale reverse proxy opzetten op `proxy_net`, alle directe `ports:` bij de onderliggende diensten verwijderen en beveiligingsheaders, rate limiting en basic auth configureren.
+
+### Uitgevoerde stappen
+
+1. **Memos toegevoegd (`apps/memos`):** image `neosmemo/memos` met vastgepinde versie, eigen SQLite-volume `memos_data` en aangesloten op `proxy_net`. Direct na het opstarten het eerste beheerdersaccount aangemaakt en nieuwe registraties uitgeschakeld.
+2. **Traefik opgezet (`apps/traefik`):**
+   - Dynamische configuratie via een bestand (`dynamic/services.yml`, file provider) in plaats van Docker-labels, zodat geen enkele container toegang nodig heeft tot `/var/run/docker.sock`.
+   - Automatische HTTP-naar-HTTPS redirect (poort 80 naar 443) en Let's Encrypt TLS-certificaten via de HTTP-challenge (`traefik_letsencrypt`).
+   - Middlewares geconfigureerd: `secure-headers` (HSTS, `contentTypeNosniff`, `frameDeny`, `referrerPolicy`) op alle routes, en `rate-limit` (60/min, burst 30) + `auth` (basic auth met bcrypt-hash in `auth/users` buiten Git) op `todo` en het Traefik-dashboard.
+3. **Poorten opgeschoond:** bij `todo-app`, `statische-site`, `vaultwarden`, `uptime-kuma` en `memos` alle host-poortmappings (`ports:`) verwijderd zodat alleen Traefik poort 80 en 443 publiceert.
+4. **Beheerscripts aangemaakt:** `scripts/up.sh` en `scripts/down.sh` om de hele stack gecontroleerd op te starten (inclusief controle op `.env`-bestanden en aanmaak van `proxy_net`) en af te sluiten.
+
+### Probleem en oplossing
+
+- **Probleem:** Memos toonde een leeg scherm wanneer basic auth en rate limiting als middleware op de route stonden.
+- **Oorzaak:** De webapplicatie van Memos doet eigen API-calls die botsten met de extra basic-auth-laag van Traefik.
+- **Oplossing:** Basic auth en rate limiting weggehaald op de Memos-route (net als bij Vaultwarden). Omdat Memos een eigen login heeft en registratie uitstaat, blijft de toegang afgeschermd.
+
+### Beveiligingsmaatregelen
+
+- Geen toegang tot `/var/run/docker.sock` voor Traefik of Uptime Kuma.
+- Alleen Traefik heeft gepubliceerde poorten (80 en 443); alle applicaties en de MySQL-database zijn enkel intern bereikbaar.
+- Wachtwoorden voor basic auth staan als bcrypt-hash buiten Git (`apps/traefik/auth/users`).
+
+### Resultaat
+
+Alle vijf diensten draaien achter Traefik en zijn voorbereid op publieke HTTPS-hosting.
+
+---
+
+## 2026-11-28: Azure VM ingericht, domein gekoppeld en productie-HTTPS geactiveerd
+
+### Doel
+
+Een publiek bereikbare cloudserver opzetten, beveiligen en alle diensten met geldige Let's Encrypt-certificaten live brengen onder `quinten.tech`.
+
+### Uitgevoerde stappen
+
+1. **Infrastructuur & DNS:**
+   - Azure VM aangemaakt (Azure for Students, regio Belgium Central, `Standard_B2als_v2` met 2 vCPU, 4 GiB RAM, 64 GiB SSD, Ubuntu Server 24.04 LTS) met publiek IP `74.152.66.232`.
+   - Domein `quinten.tech` geactiveerd via het GitHub Student Developer Pack en een wildcard-A-record (`*`) ingesteld naar `74.152.66.232`.
+2. **Server hardening:**
+   - SSH-toegang beperkt tot SSH-keys (`PermitRootLogin no`, `PasswordAuthentication no`, `MaxAuthTries 3`).
+   - Zowel de Azure Network Security Group als `ufw` op de server ingesteld om uitsluitend TCP 22, 80 en 443 door te laten.
+   - `fail2ban` geïnstalleerd en de `sshd`-filter aangepast voor Ubuntu 24.04 (`_SYSTEMD_UNIT=ssh.service`), samen met `unattended-upgrades`, 2 GiB swap en tijdzone `Europe/Brussels`.
+3. **Uitrol & SSL-certificaten:**
+   - Docker Engine en Docker Compose geïnstalleerd met logrotatie (`10m`, max 3 bestanden).
+   - Repository binnengehaald in `/home/quinten/devOps_eindproject`, unieke productiewachtwoorden gegenereerd in de `.env`-bestanden en eerst getest met het Let's Encrypt staging-endpoint (`ACME_CASERVER`).
+   - Na geslaagde validatie overgeschakeld op de productie-CA van Let's Encrypt voor echte certificaten op alle subdomeinen (`docs`, `todo`, `vault`, `status`, `notes`, `traefik`).
+4. **Monitoring:** Uptime Kuma ingericht op `status.quinten.tech` met zowel interne checks op `proxy_net` als externe HTTPS- en certificaatchecks (met acceptatie van HTTP 401 voor routes achter basic auth).
+
+### Beveiligingsmaatregelen
+
+- Dubbele firewall-laag (Azure NSG + UFW op de host).
+- SSH-hardening met Fail2ban en automatische beveiligingsupdates.
+- Unieke productiesecrets op de server (`umask 077`), volledig gescheiden van lokale ontwikkelwaarden.
+
+### Resultaat
+
+### Resultaat
+
+Alle diensten zijn publiek bereikbaar via HTTPS met geldige Let's Encrypt-certificaten en worden bewaakt door Uptime Kuma.
+
+Om te verifiëren dat de Azure Network Security Group, UFW en de Docker-netwerken correct afschermen, voerde ik vanaf mijn lokale laptop een poortscan uit met PowerShell (`Test-NetConnection`) op `todo.quinten.tech`. Zoals hieronder te zien is, geven enkel de beheer- en webpoorten (`22`, `80` en `443`) `True` terug, terwijl de achterliggende applicatie- en databasepoorten (`3000`, `3001`, `3306` en `5230`) van buitenaf volledig gesloten blijven (`False`)[cite: 4]:
+
+![Firewall en poortcontrole via Test-NetConnection](img/OpenPoortenBewijs.png)
+
+---
+
+## 2026-11-30: Versleutelde back-ups geautomatiseerd, restore getest, CI/CD opgezet en HSTS verhoogd
+
+### Doel
+
+Een geautomatiseerde, versleutelde back-upstrategie opzetten met een bewezen hersteltest, een CI/CD-pipeline bouwen via GitHub Actions en HSTS op productiewaarde zetten.
+
+### Uitgevoerde stappen
+
+1. **Versleutelde back-ups & cronjob:**
+   - `scripts/backup.sh` en `scripts/restore.sh` geconfigureerd: het back-upscript maakt een MySQL-dump van `todo-db` en een consistent archief van de SQLite-volumes (`vaultwarden_data`, `uptime_kuma_data`, `memos_data`), versleutelt het archief symmetrisch met GPG (AES-256) via `/root/.backup_passphrase` (buiten Git) en verwijdert back-ups ouder dan 7 dagen uit `/opt/backups` (bestandsrechten `600` voor `root`).
+   - Ik heb de back-up geautomatiseerd via een cronjob onder `root` (`sudo crontab -e`) zodat die elke nacht om **03:30** draait, bewust buiten het omschakelvenster van zomer- en winteruur (02:00–03:00), met uitvoer en foutmeldingen gelogd naar `/var/log/devops-backup.log`:
+
+     ```cron
+     30 3 * * * /home/quinten/devOps_eindproject/scripts/backup.sh >> /var/log/devops-backup.log 2>&1
+     ```
+
+1. **Restore-test uitgevoerd:**
+   - Een testnotitie aangemaakt in Memos, een eerdere versleutelde back-up teruggezet met `scripts/restore.sh` en gecontroleerd dat de testnotitie verdwenen was en alle volumes en de database in hun vorige staat hersteld waren.
+1. **CI/CD-pipeline (`.github/workflows/deploy.yml`):**
+   - **CI (`Validate & Build`):** controleert bash-syntax (`bash -n`), valideert alle `docker-compose.yml`-bestanden met tijdelijke dummy-`.env`-bestanden en test de builds van `statische-site` en `todo-app`.
+   - **CD (`Deploy to Azure VM`):** verbindt na een geslaagde build via SSH met de VM (`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`), haalt de exacte commit op, werkt alle stacks bij met `docker compose up -d --build --remove-orphans`, voert een rooktest uit op `https://docs.quinten.tech` (verwacht HTTP `200`) en ruimt oude Docker-images op.
+1. **HSTS verhoogd & documentatie bijgewerkt:**
+   - Nu HTTPS stabiel draait, `stsSeconds` in `apps/traefik/dynamic/services.yml` verhoogd van `300` naar `31536000` (1 jaar) en de documentatiepagina (`docs.quinten.tech`) bijgewerkt via de nieuwe CI/CD-pipeline.
+
+### Probleem en oplossing
+
+- **Probleem 1:** De eerste deployment in GitHub Actions faalde met `ssh.ParsePrivateKey: ssh: this private key is passphrase protected`.
+- **Oorzaak:** Mijn persoonlijke SSH-sleutel (`azure_vps`) heeft een passphrase, waardoor de SSH-action in CI er niet mee kon inloggen.
+- **Oplossing:** Een aparte passphrase-vrije Ed25519 deploy-key (`github_deploy_key`) gegenereerd specifiek voor GitHub Actions, de publieke sleutel toegevoegd aan `~/.ssh/authorized_keys` op de VM en de private sleutel opgeslagen in het GitHub-secret `VPS_SSH_KEY`.
+- **Probleem 2:** `ssh-copy-id -i ~/.ssh/github_deploy_key.pub` gaf `Permission denied (publickey)`.
+- **Oorzaak:** `ssh-copy-id` probeerde met de nieuwe, nog onbekende sleutel in te loggen in plaats van met de bestaande `azure_vps`-sleutel.
+- **Oplossing:** De publieke sleutel via `ssh -i ~/.ssh/azure_vps` rechtstreeks naar `~/.ssh/authorized_keys` op de server gepiped.
+
+### Beveiligingsmaatregelen
+
+- Back-ups zijn versleuteld met AES-256 (GPG) en enkel leesbaar voor `root`.
+- Aparte SSH deploy-key voor GitHub Actions zodat mijn persoonlijke sleutel niet in GitHub Secrets hoeft te staan en de deploy-key afzonderlijk ingetrokken kan worden.
+- HSTS (`Strict-Transport-Security`) ingesteld op 1 jaar (`31536000` seconden).
+
+### Resultaat
+
+Back-ups draaien elke nacht automatisch, het herstelproces is aangetoond, elke push naar `main` wordt automatisch gevalideerd en uitgerold naar `quinten.tech`, en het hele project is compleet en klaar voor de verdediging.
+
+### Resultaat
+
+Back-ups draaien elke nacht automatisch, het herstelproces is aangetoond, elke push naar `main` wordt automatisch gevalideerd en uitgerold naar `quinten.tech`, en het hele project is compleet en klaar voor de verdediging.
+
+#### Bewijs van de restore-test (`scripts/restore.sh`)
+
+1. **Situatie vóór de restore:** In Memos (`notes.quinten.tech`) maakte ik op 30 november om 14:20 een nieuwe testnotitie aan met de tekst \_"Testen of het restore script voor backups werkt.:
+
+   ![Testnotitie aangemaakt vóór de restore](img/NotesAppVoorRestoreTest.png)
+
+2. **Situatie na de restore:** Vervolgens zette ik met `scripts/restore.sh` een eerdere versleutelde back-up terug. Na het herstarten van de containers was de testnotitie verdwenen (_"No matching memos"_), wat aantoont dat de SQLite-volumes en de MySQL-database betrouwbaar naar een eerder herstelpunt teruggezet kunnen worden[cite: 6]:
+
+   ![Status na uitvoeren van restore.sh: testnotitie verdwenen, oudere staat hersteld](img/NotesAPPNaRestoreTest.png)

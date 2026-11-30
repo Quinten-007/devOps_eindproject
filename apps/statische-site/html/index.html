@@ -620,31 +620,23 @@ docker compose up -d</code></pre>
 
           <h3>Back-ups</h3>
           <p>
-            <code>scripts/backup.sh</code> maakt één versleutelde back-up (GPG,
-            AES-256) met een dump van de todo-database en een archief van de
-            drie volumes van Vaultwarden, Uptime Kuma en Memos. De
-            SQLite-diensten worden daarvoor kort gestopt, zodat de bestanden
-            consistent zijn, en het script controleert of de back-up volledig en
-            te ontsleutelen is. <code>scripts/restore.sh</code> zet alles terug,
-            controleert eerst of de back-up compleet is en vraagt bevestiging
-            voor er iets wordt overschreven. De passphrase staat in
-            <code>/root/.backup_passphrase</code> (buiten Git).
+            Via een cronjob van <code>root</code> (<code>sudo crontab -e</code>)
+            draait het back-upscript elke nacht automatisch om
+            <strong>03:30</strong> (bewust buiten het omschakelvenster van
+            zomer- en winteruur), met logging naar
+            <code>/var/log/devops-backup.log</code>:
           </p>
+          <pre><code>30 3 * * * /home/quinten/devOps_eindproject/scripts/backup.sh &gt;&gt; /var/log/devops-backup.log 2&gt;&amp;1</code></pre>
           <p>
-            Via een cronjob van <code>root</code> draait het back-upscript elke
-            nacht automatisch om <strong>03:30</strong> (bewust buiten het
-            omschakelvenster van zomer- en winteruur), met logging naar
-            <code>/var/log/devops-backup.log</code>. De versleutelde archieven
-            worden opgeslagen in <code>/opt/backups</code> (rechten
-            <code>600</code> voor <code>root</code>) en kopieën ouder dan zeven
-            dagen worden automatisch opgeruimd. Op
-            <strong>30 november 2026</strong> is het herstelproces volledig
-            getest door een nieuwe testnotitie in Memos aan te maken en een
-            oudere back-up terug te zetten met <code>restore.sh</code>, waarbij
-            de eerdere staat van alle volumes en de database foutloos werd
-            hersteld.
+            De versleutelde archieven worden opgeslagen in
+            <code>/opt/backups</code> (rechten <code>600</code> voor
+            <code>root</code>) en kopieën ouder dan zeven dagen worden
+            automatisch opgeruimd. Op <strong>30 november 2026</strong> is het
+            herstelproces volledig getest door een nieuwe testnotitie in Memos
+            aan te maken en een oudere back-up terug te zetten met
+            <code>restore.sh</code>, waarbij de eerdere staat van alle volumes
+            en de database foutloos werd hersteld.
           </p>
-
           <h3>Updates uitrollen (CI/CD)</h3>
           <p>
             Elke push naar <code>main</code> activeert automatisch de GitHub
