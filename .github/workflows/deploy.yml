@@ -1,0 +1,97 @@
+name: CI/CD - Test & Deploy to Azure VM
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Validate & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Scripts op syntaxfouten controleren
+        run: |
+          bash -n scripts/backup.sh
+          bash -n scripts/restore.sh
+
+      - name: Dummy-.env-bestanden maken voor validatie
+        run: |
+          for d in apps/traefik apps/todo-app apps/vaultwarden; do
+            if [ -f "$d/.env.example" ]; then
+              cp "$d/.env.example" "$d/.env"
+              sed -i 's/=$/=ci-dummy/' "$d/.env"
+            else
+              touch "$d/.env"
+            fi
+          done
+
+      - name: Compose-configuraties valideren
+        run: |
+          for file in apps/*/docker-compose.yml; do
+            echo "Validating $file..."
+            docker compose -f "$file" config --quiet
+          done
+
+      - name: Custom Docker images bouwen
+        run: |
+          docker compose -f apps/statische-site/docker-compose.yml build
+          docker compose -f apps/todo-app/docker-compose.yml build
+
+  deploy:
+    name: Deploy to Azure VM
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-azure-vm
+      cancel-in-progress: false
+    steps:
+      - name: Uitrollen via SSH & rooktest uitvoeren
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -e
+            cd /home/quinten/devOps_eindproject
+
+            # Exacte commit ophalen (veiliger dan gewone git pull)
+            git fetch origin main
+            git checkout --force "$GITHUB_SHA" || git pull --ff-only origin main
+
+            # Stacks bijwerken
+            docker compose -f apps/traefik/docker-compose.yml up -d --remove-orphans
+            docker compose -f apps/todo-app/docker-compose.yml up -d --build --remove-orphans
+            docker compose -f apps/statische-site/docker-compose.yml up -d --build --remove-orphans
+            docker compose -f apps/uptime-kuma/docker-compose.yml up -d --remove-orphans
+            docker compose -f apps/vaultwarden/docker-compose.yml up -d --remove-orphans
+            docker compose -f apps/memos/docker-compose.yml up -d --remove-orphans
+
+            # Rooktest: controleren of docs.quinten.tech HTTP 200 teruggeeft
+            code=000
+            for i in $(seq 1 12); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "https://docs.quinten.tech" || true)
+              if [ "$code" = "200" ]; then
+                echo "Rooktest geslaagd: docs.quinten.tech gaf HTTP 200"
+                break
+              fi
+              sleep 5
+            done
+
+            if [ "$code" != "200" ]; then
+              echo "Rooktest mislukt (laatste HTTP code: $code)"
+              docker ps
+              exit 1
+            fi
+
+            # Ongebruikte oude images opruimen
+            docker image prune -f
