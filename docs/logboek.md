@@ -414,3 +414,62 @@ Back-ups draaien elke nacht automatisch, het herstelproces is aangetoond, elke p
 2. **Situatie na de restore:** Vervolgens zette ik met `scripts/restore.sh` een eerdere versleutelde back-up terug. Na het herstarten van de containers was de testnotitie verdwenen (_"No matching memos"_), wat aantoont dat de SQLite-volumes en de MySQL-database betrouwbaar naar een eerder herstelpunt teruggezet kunnen worden[cite: 6]:
 
    ![Status na uitvoeren van restore.sh: testnotitie verdwenen, oudere staat hersteld](img/NotesAPPNaRestoreTest.png)
+
+---
+
+## 2026-12-02: Offsite back-ups naar Azure Blob Storage en monitoring via Uptime Kuma
+
+### Doel
+
+De back-upstrategie uitbreiden met een geografisch gescheiden offsite kopie in Azure Blob Storage, zodat de data ook behouden blijft als de VM of de lokale schijf verloren gaat, en een push-monitor opzetten die waarschuwt wanneer de nachtelijke back-up uitblijft.
+
+### Uitgevoerde stappen
+
+1. **Azure Storage Account & Lifecycle Policy opgezet:**
+   - Via Azure Cloud Shell een aparte resourcegroep (`rg-devops-backup`) en storage account (`devopsbackup32267592`) aangemaakt in de regio `switzerlandnorth` (gescheiden van de VM in `belgiumcentral`), met een private container `backups`, minimale TLS-versie 1.2 en zonder publieke toegang.
+   - Een Lifecycle Management Policy gekoppeld die blobs met prefix `devops_backup_` automatisch na 30 dagen verwijdert (`daysAfterModificationGreaterThan: 30`), terwijl lokale back-ups op de VM na 7 dagen worden opgeruimd.
+2. **Write-only SAS-token & VM-configuratie:**
+   - Een container-specifiek SAS-token gegenereerd met uitsluitend `create`- en `write`-rechten (`--permissions cw`, HTTPS-only, geldig tot 1 maart 2027).
+   - De URL en het SAS-token op de VM opgeslagen in `/root/.backup_offsite` met rechten `600` (`-rw-------`), buiten de Git-repository.
+3. **Back-upscript uitgebreid (`scripts/backup.sh`):**
+   - Na het versleutelen met GPG (AES-256) en de lokale integriteitscontrole berekent het script nu een MD5-checksum en uploadt het bestand via `curl` (met configuratie via `stdin`) naar Azure Blob Storage. Bij elke andere HTTP-status dan `201 Created` faalt het script zichtbaar.
+   - Wijziging gepusht naar `main` en via de CI/CD-pipeline uitgerold naar de server.
+4. **Push-monitoring in Uptime Kuma ingericht:**
+   - In Uptime Kuma (`status.quinten.tech`) een Push-monitor (_Nachtelijke back-up_) aangemaakt met een heartbeat-interval van `93600` seconden (26 uur) en gekoppeld aan e-mailnotificaties.
+   - `KUMA_PUSH_URL` toegevoegd aan `/root/.backup_offsite`, zodat `scripts/backup.sh` na een volledig geslaagde run een heartbeat stuurt.
+
+### Probleem en oplossing
+
+- **Probleem 1:** Het aanmaken van het storage account in `westeurope` en `northeurope` werd geweigerd met `RequestDisallowedByAzure`.
+- **Oorzaak:** Azure for Students beperkt deployments tot een vaste lijst toegestane regio's op de subscription.
+- **Oplossing:** Met `az policy assignment list` de toegestane regio's opgevraagd (`denmarkeast`, `switzerlandnorth`, `belgiumcentral`, `spaincentral`, `austriaeast`) en gekozen voor `switzerlandnorth` zodat de back-ups in een andere regio staan dan de VM.
+- **Probleem 2:** De eerste test-curl naar de Uptime Kuma push-URL gaf HTTP `404`.
+- **Oorzaak:** De URL was gekopieerd vóórdat de nieuwe monitor in Uptime Kuma op _Save_ stond, waardoor het token nog niet actief was.
+- **Oplossing:** De monitor opgeslagen in Uptime Kuma en het heartbeat-interval op 26 uur gezet, waarna de push `{"ok":true}` teruggaf.
+
+### Beveiligingsmaatregelen
+
+- **Write-only SAS-token (`cw`):** de VM kan enkel nieuwe back-upbestanden aanmaken en schrijven, maar bestaande back-ups in Azure niet lezen, overschrijven of verwijderen. Zelfs als de VM wordt gecompromitteerd, blijven eerdere offsite back-ups intact.
+- **End-to-end versleuteling & integriteit:** bestanden verlaten de VM pas nadat ze lokaal met AES-256 (GPG) zijn versleuteld; Azure controleert tijdens de upload de meegestuurde `Content-MD5`-header.
+- **Geen secrets in proceslijst of Git:** `curl -K -` leest de SAS-URL via `stdin` zodat het token niet zichtbaar is via `ps`, en `/root/.backup_offsite` staat met `chmod 600` enkel onder `root`.
+- **Beperkingen (voor disaster recovery):** zowel de VM als de offsite opslag vallen onder hetzelfde Azure-studentenabonnement (wel in aparte resourcegroepen en regio's), en de GPG-passphrase staat extern opgeslagen buiten de VM en Git. Vóór de verdediging wordt daarom ook nog een lokale kopie op de laptop bewaard.
+
+### Resultaat
+
+De nachtelijke back-up wordt nu automatisch versleuteld geüpload naar Azure Blob Storage in `switzerlandnorth`, na 30 dagen automatisch opgeschoond en bewaakt via Uptime Kuma.
+
+#### Bewijs van upload en SHA-256 integriteitscontrole
+
+Na het handmatig draaien van `sudo ~/devOps_eindproject/scripts/backup.sh` verscheen `devops_backup_2026-12-02_12-37-19.tar.gz.gpg` (394.954 bytes) in Azure Blob Storage. Na download via een tijdelijk read-only SAS-token bleken de SHA-256 checksums van het lokale en het gedownloade bestand identiek en was het archief volledig te ontsleutelen:
+
+```text
+f017d3adc706673fc12143fcced1f02bb42294bd6b19f73cfce3be7ebfa589e6  /opt/backups/devops_backup_2026-12-02_12-37-19.tar.gz.gpg
+f017d3adc706673fc12143fcced1f02bb42294bd6b19f73cfce3be7ebfa589e6  /tmp/offsite_test.gpg
+gpg: AES256.CFB encrypted data
+gpg: encrypted with 1 passphrase
+./
+./vaultwarden_data.tar.gz
+./uptime_kuma_data.tar.gz
+./memos_data.tar.gz
+./todo_db.sql
+```
