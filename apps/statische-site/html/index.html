@@ -156,7 +156,7 @@
               <li>
                 <strong>Middlewares.</strong> <code>secure-headers</code> (HSTS,
                 nosniff, <code>X-Frame-Options</code>, referrer-policy) staat op
-                alle routes; HSTS staat op 1 jaar (31536000 seconden)
+                alle routes; HSTS staat op 1 jaar (31536000 seconden),
                 <code>rate-limit</code>
                 (gemiddeld 60 verzoeken per minuut, piek 30) en
                 <code>auth</code> (basic auth) staan op de todo-route en het
@@ -331,7 +331,8 @@
                 DNS, Traefik en het certificaat, met melding bij naderende
                 vervaldatum. Voor routes achter basic auth accepteer ik de
                 statuscode 401: zo weet ik dat Traefik en de login antwoorden,
-                zonder het wachtwoord in Kuma te bewaren.
+                zonder het wachtwoord in Kuma te bewaren. Daarnaast draait er
+                een push-monitor voor de nachtelijke back-up.
               </li>
               <li>
                 <strong>Eerste account.</strong> Een verse installatie maakt de
@@ -618,25 +619,90 @@ docker compose up -d</code></pre>
             te maken.
           </p>
 
-          <h3>Back-ups</h3>
+          <h3>Back-ups (lokaal en offsite)</h3>
           <p>
             Via een cronjob van <code>root</code> (<code>sudo crontab -e</code>)
-            draait het back-upscript elke nacht automatisch om
+            draait <code>scripts/backup.sh</code> elke nacht automatisch om
             <strong>03:30</strong> (bewust buiten het omschakelvenster van
             zomer- en winteruur), met logging naar
             <code>/var/log/devops-backup.log</code>:
           </p>
           <pre><code>30 3 * * * /home/quinten/devOps_eindproject/scripts/backup.sh &gt;&gt; /var/log/devops-backup.log 2&gt;&amp;1</code></pre>
           <p>
-            De versleutelde archieven worden opgeslagen in
+            Het script maakt een MySQL-dump van <code>todo-db</code>, stopt kort
+            de SQLite-diensten (<code>memos</code>, <code>vaultwarden</code>,
+            <code>uptime-kuma</code>) voor een consistente kopie van hun volumes
+            en versleutelt het geheel symmetrisch met GPG (AES-256) via
+            <code>/root/.backup_passphrase</code>. De lokale kopie komt in
             <code>/opt/backups</code> (rechten <code>600</code> voor
-            <code>root</code>) en kopieën ouder dan zeven dagen worden
-            automatisch opgeruimd. Op <strong>30 november 2026</strong> is het
-            herstelproces volledig getest door een nieuwe testnotitie in Memos
-            aan te maken en een oudere back-up terug te zetten met
-            <code>restore.sh</code>, waarbij de eerdere staat van alle volumes
-            en de database foutloos werd hersteld.
+            <code>root</code>) en wordt daar 7 dagen bewaard.
           </p>
+          <p>
+            Elke nacht wordt de versleutelde back-up ook naar
+            <strong>Azure Blob Storage</strong> geüpload in een andere regio
+            (<code>switzerlandnorth</code>, los van de VM in
+            <code>belgiumcentral</code>). De VM gebruikt hiervoor een SAS-token
+            met uitsluitend <code>create</code>- en <code>write</code>-rechten
+            (<code>--permissions cw</code>): hij kan nieuwe archieven uploaden,
+            maar bestaande back-ups niet uitlezen, overschrijven of wissen.
+            Tijdens de upload controleert Azure de meegestuurde MD5-checksum, en
+            een lifecycle-regel verwijdert kopieën ouder dan 30 dagen
+            automatisch. Aan het einde van een geslaagde run stuurt het script
+            een heartbeat naar een push-monitor in Uptime Kuma (interval 26
+            uur); blijft die uit, dan volgt een e-mailmelding.
+          </p>
+          <details>
+            <summary>Commando’s voor versleuteling en offsite opslag</summary>
+            <pre><code># 1. Azure Storage Account, container, lifecycle-regel (30 dagen) en write-only SAS (Azure CLI)
+RG="rg-devops-backup"
+LOC="switzerlandnorth"
+SA="devopsbackup${RANDOM}${RANDOM}"
+az group create -n "$RG" -l "$LOC" -o none
+az storage account create -g "$RG" -n "$SA" -l "$LOC" --sku Standard_LRS --kind StorageV2 \
+  --min-tls-version TLS1_2 --allow-blob-public-access false -o none
+KEY=$(az storage account keys list -g "$RG" -n "$SA" --query '[0].value' -o tsv)
+az storage container create --account-name "$SA" --account-key "$KEY" -n backups -o none
+
+cat &gt; policy.json &lt;&lt;'EOF'
+{
+  "rules": [{
+    "enabled": true,
+    "name": "verwijder-oude-backups",
+    "type": "Lifecycle",
+    "definition": {
+      "filters": { "blobTypes": ["blockBlob"], "prefixMatch": ["devops_backup_"] },
+      "actions": { "baseBlob": { "delete": { "daysAfterModificationGreaterThan": 30 } } }
+    }
+  }]
+}
+EOF
+az storage account management-policy create -g "$RG" --account-name "$SA" --policy @policy.json -o none
+az storage container generate-sas --account-name "$SA" --account-key "$KEY" -n backups \
+  --permissions cw --expiry 2027-03-01T00:00Z --https-only -o tsv
+
+# 2. Passphrase en offsite-configuratie op de VM (enkel leesbaar voor root)
+sudo -i
+umask 077
+openssl rand -base64 32 &gt; /root/.backup_passphrase
+cat &gt; /root/.backup_offsite &lt;&lt;'EOF'
+OFFSITE_URL="https://&lt;storage-account&gt;.blob.core.windows.net/backups"
+OFFSITE_SAS="&lt;sas-token&gt;"
+KUMA_PUSH_URL="https://status.quinten.tech/api/push/&lt;token&gt;"
+EOF
+chmod 600 /root/.backup_passphrase /root/.backup_offsite
+exit</code></pre>
+          </details>
+          <p>
+            Op <strong>30 november 2026</strong> is het herstelproces getest
+            door een testnotitie in Memos aan te maken en een oudere back-up
+            terug te zetten met <code>restore.sh</code>. Op
+            <strong>2 december 2026</strong> is de offsite upload naar Azure
+            Blob Storage ingericht en geverifieerd: na download via een
+            tijdelijk read-only SAS-token waren de SHA-256-checksums van het
+            lokale en offsite bestand identiek en was het archief volledig te
+            ontsleutelen.
+          </p>
+
           <h3>Updates uitrollen (CI/CD)</h3>
           <p>
             Elke push naar <code>main</code> activeert automatisch de GitHub
@@ -665,6 +731,25 @@ docker compose up -d</code></pre>
               <code>200</code> teruggeeft voordat oude images worden opgeruimd.
             </li>
           </ul>
+          <details>
+            <summary>
+              Commando’s voor de CI/CD SSH-sleutel en GitHub Secrets
+            </summary>
+            <pre><code># 1. Aparte passphrase-vrije SSH-sleutel genereren voor GitHub Actions
+ssh-keygen -t ed25519 -f ~/.ssh/github_deploy_key -C "github-actions" -N ""
+
+# 2. Publieke sleutel toevoegen aan authorized_keys op de VM
+cat ~/.ssh/github_deploy_key.pub | ssh -i ~/.ssh/azure_vps quinten@&lt;ip-adres-vm&gt; \
+  "mkdir -p ~/.ssh &amp;&amp; chmod 700 ~/.ssh &amp;&amp; cat &gt;&gt; ~/.ssh/authorized_keys &amp;&amp; chmod 600 ~/.ssh/authorized_keys"
+
+# 3. Private sleutel tonen om te kopiëren
+cat ~/.ssh/github_deploy_key
+
+# 4. In GitHub: Settings → Secrets and variables → Actions → New repository secret:
+#    - VPS_HOST: publiek IPv4-adres of domeinnaam van de VM
+#    - VPS_USER: de gebruikersnaam op je VM
+#    - VPS_SSH_KEY: volledige inhoud van ~/.ssh/github_deploy_key (inclusief BEGIN/END-regels)</code></pre>
+          </details>
           <p>
             Lokaal en op de server kan dezelfde uitrol ook handmatig gebeuren
             via <code>git pull</code> en <code>bash scripts/up.sh</code>,
