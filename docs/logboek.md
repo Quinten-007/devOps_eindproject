@@ -26,14 +26,13 @@ Repository is bereikbaar op https://github.com/Quinten-007/devOps_eindproject en
 
 ### Doel
 
-Voorkomen dat gevoelige of onnodige bestanden (secrets, sleutels, Terraform-state) per ongeluk in de Git-history terechtkomen.
+Voorkomen dat gevoelige of onnodige bestanden (secrets, sleutels,..) per ongeluk in de Git-history terechtkomen.
 
 ### Uitgevoerde stappen
 
 1. Gecontroleerd met `ls -a` of er al een `.gitignore` bestond (dat was niet zo).
 2. `.gitignore` aangemaakt met regels voor:
    - secrets: `.env`, `.env.*`, `*.key`, `*.pem`, `secrets/`, `*.secret`
-   - Terraform: `*.tfstate`, `*.tfstate.*`, `.terraform/`
    - editor- en OS-bestanden: `.vscode/`, `.idea/`, `.DS_Store`, `Thumbs.db`
 3. Bestand gecommit en gepusht:
 
@@ -53,7 +52,7 @@ Voorkomen dat gevoelige of onnodige bestanden (secrets, sleutels, Terraform-stat
 
 ### Beveiligingsmaatregelen
 
-- `.gitignore` houdt secrets, sleutels en Terraform-state uit versiebeheer.
+- `.gitignore` houdt secrets en sleutels uit versiebeheer.
 - Beperking: `.gitignore` werkt enkel voor bestanden die Git nog niet volgt. Een secret die al gecommit is, blijft in de history en moet als gelekt beschouwd en vervangen worden.
 
 ### Resultaat
@@ -227,7 +226,7 @@ Een controle met `git ls-files | grep -E '(^|/)\.env$'` toonde de `.env`-bestand
 
 ### Herstel
 
-1. Repository tijdelijk op private gezet <<controleer of je dit gedaan hebt>>.
+1. Repository tijdelijk op private gezet.
 2. `.gitignore` opnieuw aangemaakt (secrets, `node_modules/`, `dist/`, `*.zip` en de uitzondering `!.env.example`).
 3. Gecontroleerd met `git check-ignore -v` dat `.env` en `node_modules` genegeerd worden, en dat `.env.example` dat niet wordt.
 4. Bestanden uit de index gehaald, zonder ze lokaal te verwijderen:
@@ -319,7 +318,7 @@ Alle vijf diensten draaien achter Traefik en zijn voorbereid op publieke HTTPS-h
 
 ---
 
-## 2026-11-28: Azure VM ingericht, domein gekoppeld en productie-HTTPS geactiveerd
+## 2026-11-28: Azure VM aangemaakt, domein gekoppeld en productie-HTTPS geactiveerd
 
 ### Doel
 
@@ -348,11 +347,9 @@ Een publiek bereikbare cloudserver opzetten, beveiligen en alle diensten met gel
 
 ### Resultaat
 
-### Resultaat
-
 Alle diensten zijn publiek bereikbaar via HTTPS met geldige Let's Encrypt-certificaten en worden bewaakt door Uptime Kuma.
 
-Om te verifiëren dat de Azure Network Security Group, UFW en de Docker-netwerken correct afschermen, voerde ik vanaf mijn lokale laptop een poortscan uit met PowerShell (`Test-NetConnection`) op `todo.quinten.tech`. Zoals hieronder te zien is, geven enkel de beheer- en webpoorten (`22`, `80` en `443`) `True` terug, terwijl de achterliggende applicatie- en databasepoorten (`3000`, `3001`, `3306` en `5230`) van buitenaf volledig gesloten blijven (`False`)[cite: 4]:
+Om te verifiëren dat de Azure Network Security Group, UFW en de Docker-netwerken correct afschermen, voerde ik vanaf mijn lokale laptop een poortscan uit met PowerShell (`Test-NetConnection`) op `todo.quinten.tech`. Zoals hieronder te zien is, geven enkel de beheer- en webpoorten (`22`, `80` en `443`) `True` terug, terwijl de achterliggende applicatie- en databasepoorten (`3000`, `3001`, `3306` en `5230`) van buitenaf volledig gesloten blijven (`False`):
 
 ![Firewall en poortcontrole via Test-NetConnection](img/OpenPoortenBewijs.png)
 
@@ -401,17 +398,13 @@ Een geautomatiseerde, versleutelde back-upstrategie opzetten met een bewezen her
 
 Back-ups draaien elke nacht automatisch, het herstelproces is aangetoond, elke push naar `main` wordt automatisch gevalideerd en uitgerold naar `quinten.tech`, en het hele project is compleet en klaar voor de verdediging.
 
-### Resultaat
-
-Back-ups draaien elke nacht automatisch, het herstelproces is aangetoond, elke push naar `main` wordt automatisch gevalideerd en uitgerold naar `quinten.tech`, en het hele project is compleet en klaar voor de verdediging.
-
 #### Bewijs van de restore-test (`scripts/restore.sh`)
 
 1. **Situatie vóór de restore:** In Memos (`notes.quinten.tech`) maakte ik op 30 november om 14:20 een nieuwe testnotitie aan met de tekst \_"Testen of het restore script voor backups werkt.:
 
    ![Testnotitie aangemaakt vóór de restore](img/NotesAppVoorRestoreTest.png)
 
-2. **Situatie na de restore:** Vervolgens zette ik met `scripts/restore.sh` een eerdere versleutelde back-up terug. Na het herstarten van de containers was de testnotitie verdwenen (_"No matching memos"_), wat aantoont dat de SQLite-volumes en de MySQL-database betrouwbaar naar een eerder herstelpunt teruggezet kunnen worden[cite: 6]:
+2. **Situatie na de restore:** Vervolgens zette ik met `scripts/restore.sh` een eerdere versleutelde back-up terug. Na het herstarten van de containers was de testnotitie verdwenen (_"No matching memos"_), wat aantoont dat de SQLite-volumes en de MySQL-database betrouwbaar naar een eerder herstelpunt teruggezet kunnen worden:
 
    ![Status na uitvoeren van restore.sh: testnotitie verdwenen, oudere staat hersteld](img/NotesAPPNaRestoreTest.png)
 

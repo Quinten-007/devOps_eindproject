@@ -6,11 +6,6 @@
 secrets/
 *.secret
 
-# Terraform
-*.tfstate
-*.tfstate.*
-.terraform/
-
 # Editor/OS
 .vscode/
 .idea/
@@ -26,3 +21,8 @@ dist/
 
 # Archieven
 *.zip
+*.gpg
+*.tar.gz
+
+# Basic auth-gegevens van Traefik
+apps/traefik/auth/
