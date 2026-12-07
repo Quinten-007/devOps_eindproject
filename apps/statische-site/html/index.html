@@ -29,6 +29,7 @@
             <li><a href="#memos">Memos</a></li>
             <li><a href="#docs">Deze pagina</a></li>
             <li><a href="#deployment">Deployment</a></li>
+            <li><a href="#beperkingen">Beperkingen</a></li>
           </ul>
         </nav>
       </header>
@@ -432,6 +433,26 @@
             dezelfde omgeving opnieuw op te zetten.
           </p>
 
+          <h3>In het kort</h3>
+          <ol>
+            <li>
+              Maak een Azure-VM met Ubuntu 24.04 en zet een wildcard-DNS-record
+              naar het publieke IP.
+            </li>
+            <li>
+              Beveilig de server (SSH-sleutels, firewall, Fail2ban) en
+              installeer Docker.
+            </li>
+            <li>
+              Clone de repository en maak de <code>.env</code>-bestanden aan.
+            </li>
+            <li>
+              Start alles met <code>scripts/up.sh</code> en schakel van staging-
+              naar echte certificaten.
+            </li>
+            <li>Plan de back-up in en koppel de CI/CD-pipeline.</li>
+          </ol>
+
           <h3>Hosting en bereikbaarheid</h3>
           <p>
             De server is een Azure-VM (Azure for Students, regio Belgium
@@ -757,6 +778,26 @@ cat ~/.ssh/github_deploy_key
             Traefik poorten publiceert (80 en 443) en dat de database en de
             backend <code>healthy</code> zijn.
           </p>
+        </section>
+        <section id="beperkingen">
+          <h2>Bekende beperkingen</h2>
+          <ul>
+            <li>
+              Alles draait op één VM: geen redundantie bij uitval van de host.
+            </li>
+            <li>
+              Geen automatische rollback en geen unit tests; images worden op de
+              server gebouwd.
+            </li>
+            <li>
+              De offsite SAS-token verloopt op 1 maart 2027 en moet dan
+              vernieuwd worden.
+            </li>
+            <li>
+              SSH (poort 22) staat open naar het internet; afgeschermd met
+              sleutels, Fail2ban en geen root- of wachtwoordlogin.
+            </li>
+          </ul>
         </section>
       </main>
 
