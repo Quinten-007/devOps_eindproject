@@ -18,7 +18,7 @@ Self-hosted omgeving voor mijn DevOps-eindwerk: meerdere diensten achter één r
 
 ## Beheer & automatisering
 
-- **Scripts (`scripts/`):** `up.sh` en `down.sh` starten en stoppen de volledige stack; `backup.sh` en `restore.sh` verzorgen versleutelde GPG-back-ups (AES-256) van de database en volumes.
+- **Scripts (`scripts/`):** `up.sh` start de volledige stack; `backup.sh` en `restore.sh` verzorgen versleutelde GPG-back-ups (AES-256) van de database en volumes.
 - **CI/CD (`.github/workflows/deploy.yml`):** Elke push naar `main` valideert eerst de scripts, compose-bestanden en Docker-builds, en rolt daarna automatisch via SSH uit naar de Azure VM inclusief een rooktest op `docs.quinten.tech`.
 
 ## Starten
